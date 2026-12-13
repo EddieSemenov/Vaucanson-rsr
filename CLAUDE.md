@@ -15,9 +15,9 @@ First task family: 3D-printable tabletop tasks, starting with chess-piece pick a
 | Source | Where | Terms | Use |
 |---|---|---|---|
 | PAROL6 MuJoCo model, MSG gripper, `msg_camera` | `Source-Robotics/robot_descriptions` v2.19.1, `mujoco/parol6/` | CC BY 4.0 | Vendor into `assets/parol6/` with attribution |
-| Eddie's Reality Check policy | `EddieSemenov/cre-a-team-policy` | Eddie's own (its `rc_sdk/`, `scripts/`, `examples/` are the organisers') | Port `policy/kin.py`, camera geometry, act-loop structure |
+| Eddie's Reality Check policy | `EddieSemenov/cre-a-team-policy` | Eddie's own (its `rc_sdk/`, `scripts/`, `examples/` are the organisers') | Port `policy/kin.py`, camera geometry (done: `perception/geometry.py`), act-loop structure |
 | Eddie's SmolVLA prep | `~/hackathons/aiengine-nov26` | Eddie's own | Port safety filter, adapter, fine-tune pipeline. Read-only |
-| Other Reality Check teams' repositories and the organisers' engine, runner and SDK | not listed here | Mixed, several all rights reserved | Do not open or copy from any of them. Re-implement from the idea |
+| Other Reality Check teams' repositories and the organisers' engine, runner and SDK | not listed here | Mixed, several all rights reserved | May be opened and read for ideas (Eddie, 2026-12-13). Copy code or assets only where the licence allows it; otherwise re-implement from the idea and say where it came from |
 | Desk objects (lamp, mug, stapler, ...) | Hugging Face dataset `projectsim/simready-assets`, pinned commit | CC BY 4.0, credit "projectsim by Kaedim" | Convert with `scene/library.py` into `assets/library/projectsim/` with attribution. Raw downloads stay in `runs/asset_cache/` |
 | PAROL6 Python API | `PCrnjak/PAROL6-python-API` @ 6f17f41 | GPL-3.0 | Called from `hardware/arm.py` only. Never vendored, never copied from, not in `requirements.txt`; installing it needs Eddie's yes (hard rule 3) |
 | Plant | Poly Haven models (`polyhaven.com`) | CC0 | Convert with `scene/library.py` into `assets/library/polyhaven/`; credit given though not required |
@@ -27,7 +27,7 @@ When in doubt about a source, re-implement from the idea and say where the idea 
 
 ## Layout
 
-`perception/` and `scripts/` are planned and do not exist yet. Everything else does.
+`scripts/` is planned and does not exist yet. `perception/` holds camera geometry only so far. Everything else exists.
 
 ```
 assets/parol6/        vendored MJCF and meshes (unmodified), LICENSE, ATTRIBUTION
@@ -41,7 +41,7 @@ src/vaucanson/
   eval/               episode runner, metrics, seed banks, failure labels, policy test vectors
   calib/              fits from logged data (touch points). Reads logs only; never talks to the arm
   scene/              phone scan to scene converter, asset library converter
-  perception/         pose estimation from the gripper camera
+  perception/         camera geometry (pinhole, OpenCV conversions); pose estimation from cameras to follow
   policy/             Policy interface, scripted baseline, VLA wrappers, dataset recorder
 hardware/             code that talks to the real arm. Written here, never run or imported by anything else.
                       All of it is unexecuted; see hardware/README.md
@@ -189,7 +189,7 @@ Nothing in this repository imports RAX, and no change here may be made only to s
    out of it. Exclude it explicitly from any home-directory search. (It does not exist yet; the rule holds
    from the moment it does.)
 3. Never `pip install` (or `uv pip install`, `uv add`, `apt`, `conda`) without asking first. This includes
-   model weights and paid cloud compute. Already approved: `mujoco`, `numpy`, `pytest` for M0; `trimesh`, `coacd` for S2 (2026-12-06); `usd-core` for library assets (2026-12-07).
+   model weights and paid cloud compute. Already approved: `mujoco`, `numpy`, `pytest` for M0; `trimesh`, `coacd` for S2 (2026-12-06); `usd-core` for library assets (2026-12-07); `opencv-python-headless` for camera calibration and perception (2026-12-13).
 4. Never edit `~/hackathons`. It is read-only reference. Port code by rewriting it here; never run commands
    there that write files.
 
