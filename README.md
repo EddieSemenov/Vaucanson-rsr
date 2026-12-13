@@ -53,7 +53,7 @@ Corners under a pawn, the gripper or a shadow edge are left out. Sim only; no re
 | M1 | Eval harness and scripted baseline | Done: 20/20 on the dev seeds, median placement error 0.5 mm |
 | S1 | The desk as a static scene | Done. Desk size from the product listing, arm position as described, neither tape-measured |
 | S2 | Phone scan to scene | Passes on one real scan of the desk (2026-12-13), in colour. Scan scenes stay out of the repository |
-| S3 | Keep-out in the safety layer | Off by default. With the arm where it really sits, one part of its check fails: the keep-out tests the command, and a lagging arm can still touch the desk. Open |
+| S3 | Keep-out in the safety layer | Done, on the tape-box desk with the arm where it was described; off by default. It tests the command, not where the arm is, and relies on a 20 mm desk margin (5 mm for the fingers) to cover a lagging arm |
 | P1 | External camera finds its own pose from the board's grid corners | Done in sim: 40/40 dev pictures, error on the board 0.19 mm median, 0.68 mm worst; camera position 1.0 mm median. Tuned on the dev seeds; heldout not run; no real image yet |
 | M2 | Perception from the gripper camera | Not started. Target: about 3 mm position error. Camera geometry and an arm overlay (sim arm drawn over a camera image, scored by overlap) are in place |
 | M3 | Closed loop on perception, held-out seeds | Not started |
