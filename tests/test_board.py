@@ -14,6 +14,7 @@ CAM = Pinhole(640, 360, float(np.radians(51.5)))
 POSE = look_at([0.20, -0.24, 0.22], [0.0, 0.01, 0.0])  # in the board frame: to one side, looking down at it
 RIM = 0.006
 DARK, LIGHT, RIM_GREY, TABLE = 80.0, 230.0, 55.0, 120.0
+MID = (N_LINES + 1) // 2  # a corner near the middle of the grid
 
 
 def draw_board(pos, R, cam=CAM, oversample=4):
@@ -58,7 +59,8 @@ def test_corner_points_match_the_env():
     # Corner (1, 1) is shared by a1, a2, b1 and b2: the mean of their centres.
     centres = [square_centre(f, r, [0.0, 0.0], 0.0) for f in (0, 1) for r in (0, 1)]
     assert pts[0, :2] == pytest.approx(np.mean(centres, axis=0))
-    assert corner_points([[5, 1]])[0, :2] == pytest.approx([2 * SQUARE, -2 * SQUARE])  # rank along x, file along y
+    far = N_LINES  # the last line: rank along x, file along y
+    assert corner_points([[far, 1]])[0, :2] == pytest.approx([(far - N_SQUARES / 2) * SQUARE, (1 - N_SQUARES / 2) * SQUARE])
 
 
 def test_finds_every_corner_and_the_pose(picture):
@@ -97,7 +99,7 @@ def test_quarter_turned_view_is_labelled_by_square_colour():
 def test_hidden_corners_are_left_out(picture):
     """A pawn-sized blob over the middle: fewer corners, same pose."""
     grey = picture.copy()
-    cu, cv = true_uv([[3, 3]])[0]
+    cu, cv = true_uv([[MID, MID]])[0]
     vv, uu = np.mgrid[:CAM.height, :CAM.width]
     grey[(uu - cu - 6) ** 2 + (vv - cv + 4) ** 2 < 24 ** 2] = 40.0
     corners = detect_corners(as_image(grey))
@@ -110,7 +112,7 @@ def test_hidden_corners_are_left_out(picture):
 def test_hard_shadow_across_the_board(picture):
     """A shadow edge running through the grid moves the apparent corners next to it. They are dropped."""
     vv, uu = np.mgrid[:CAM.height, :CAM.width]
-    cu, cv = true_uv([[3, 3]])[0]
+    cu, cv = true_uv([[MID, MID]])[0]
     grey = np.where((uu - cu) * 0.8 + (vv - cv) * 0.6 > 2.0, picture * 0.55, picture)
     corners = detect_corners(as_image(grey))
     assert corners is not None and labels_match(corners, tol=0.6)
@@ -121,7 +123,7 @@ def test_hard_shadow_across_the_board(picture):
 def test_no_answer_when_an_outer_line_is_hidden(picture):
     """With one whole edge line of the grid covered, where the grid starts is a guess. Say nothing."""
     grey = picture.copy()
-    line = true_uv([[1, f] for f in range(1, 6)])
+    line = true_uv([[1, f] for f in range(1, N_LINES + 1)])
     vv, uu = np.mgrid[:CAM.height, :CAM.width]
     for cu, cv in line:
         grey[(uu - cu) ** 2 + (vv - cv) ** 2 < 11 ** 2] = TABLE

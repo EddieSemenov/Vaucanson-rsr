@@ -92,6 +92,7 @@ Decided by Eddie
   backend is not being built now; the SO-101 port (step 4) is how generality gets shown first.
 - The board stays 6x6 with 28 mm squares. An 8x8 board of that square size puts the far corners about 0.34 m
   from the base against about 0.31 m of straight-down reach; it needs tilted grasps and is a later option.
+  Replaced later the same day: see "Board is 8x8 with 21 mm squares" below.
 
 Built this session (all in sim; commands in CLAUDE.md)
 - `perception/geometry.py`: pinhole camera maths ported from `cre-a-team-policy`, any image size, with
@@ -181,6 +182,26 @@ Board corners and camera pose (step 1, done 2026-12-13, sim only)
   beyond about 0.8 m; about a third of `desk_v0` views give no answer (not looked into); the check uses the
   same ideal intrinsics to render and to solve, so lens distortion and a wrong field of view are untested; the
   half-turn is not really tested by the check, since the rough position it is given is always good enough.
+
+Board is 8x8 with 21 mm squares (Eddie, 2026-12-13, sim only)
+- A chess board is 8x8. Keeping the footprint (168 mm) and shrinking the squares from 28 to 21 mm keeps every
+  square inside straight-down reach, which 8x8 at 28 mm does not. Files a..h, ranks 1..8, a1 dark.
+- The pawn is unchanged (14 mm base, 40 mm tall), so pawns on neighbouring squares stand 7 mm apart, and the
+  placement tolerance, a quarter of a square, tightens from 7 mm to 5.25 mm.
+- Dev bank, 20 episodes, 6x6 at 28 mm then 8x8 at 21 mm:
+  - M1 scripted baseline: 20/20, then 20/20 (median error 0.4 mm).
+  - Pose-noise sweep at 0, 2, 3, 4, 5, 10 mm: 100, 100, 95, 75, 60, 20%, then 100, 95, 80, 60, 60, 5%. The
+    perception target moves from about 3 mm to about 2 mm.
+  - `scripted-blind` (no perception): 18/20, then 14/20.
+  - A1 hidden joint offsets at 0.5, 1, 2 degrees: 20, 20, 10 of 20, then 20, 18, 8 of 20.
+  - S1 desk scene 20/20, S3 keep-out pass, test vectors reproduce (re-recorded; old vector files are void).
+  - Board-pose check: 40/40, error on the board 0.10 mm median and 0.41 mm worst, camera position 0.50 mm
+    median (it was 0.19, 0.68 and 1.0 on the 6x6 board). 49 corners instead of 25; median 38 used.
+- Fingers between neighbours: with distractor pawns allowed on adjacent squares (not a configured task; the
+  clutter task keeps them two squares away) the baseline scored 9/10; one episode timed out with the pawn
+  1.8 mm from its target. Not looked into. A full chess position needs this to work.
+- Numbers elsewhere in this file from before this date are for the 6x6 board.
+- For the real board: print or buy one with 21 mm squares. Nothing has been printed to the old size.
 
 Where this runs
 - Locally (WSL): the two setup commands in CLAUDE.md. Rendering already works there.

@@ -7,7 +7,7 @@ down. Afterwards:
     PYTHONPATH=src .venv/bin/python -m vaucanson.calib.touch runs/calib/touch_<time>.json
 
 What to touch: at least 10 points whose positions you know. Board squares are the easy ones: type a square
-name (a1 ... f6) and the point is that square's centre on the board surface. For anything else type
+name (a1 ... h8) and the point is that square's centre on the board surface. For anything else type
 `name x y z` in metres in the same frame as the board (origin at the board centre on the surface it lies on,
 x along the ranks away from the robot, y along the files, z up).
 

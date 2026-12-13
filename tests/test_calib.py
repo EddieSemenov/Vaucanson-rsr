@@ -87,8 +87,8 @@ def test_too_few_touches_and_bad_names(kin):
 
 
 def test_board_points_and_log(tmp_path):
-    a1, f6 = board_point("a1"), board_point("f6")
-    assert np.allclose(f6 - a1, [5 * SQUARE, 5 * SQUARE, 0.0])
+    a1, h8 = board_point("a1"), board_point("h8")
+    assert np.allclose(h8 - a1, [7 * SQUARE, 7 * SQUARE, 0.0])
     assert a1[2] == BOARD_THICKNESS
     log = tmp_path / "touch.json"
     log.write_text(json.dumps({"frame": "board", "touches": [

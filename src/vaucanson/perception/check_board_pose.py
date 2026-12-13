@@ -10,7 +10,7 @@ runs/board_pose/.
 
 Reported per picture
 - position and rotation error of the camera pose in the board frame;
-- error on the board: a pixel on each of the 36 square centres, carried to the board through the estimated
+- error on the board: a pixel on each of the 64 square centres, carried to the board through the estimated
   pose instead of the true one, lands this far from the centre. This is what a pose error costs when the
   camera is used to locate a piece, and it is much smaller than the camera position error, because position
   and rotation errors largely cancel on the board;
@@ -52,7 +52,7 @@ AIM_JITTER = 0.03                                         # m, how far off the b
 ROUGH_POSITION_ERROR = 0.10                               # m per axis
 NEAR_ERROR = float(np.hypot(ROUGH_POSITION_ERROR, ROUGH_POSITION_ERROR)) + 0.01  # horizontal, plus the board's own jitter
 
-WRONG_MM = 5.0  # error on the board beyond which a returned pose counts as wrong (a shifted grid is 28 mm)
+WRONG_MM = 5.0  # error on the board beyond which a returned pose counts as wrong (a shifted grid is one square, 21 mm)
 
 # Pass criterion, approved by Eddie 2026-12-13. Statistics are over every picture in which a pose was returned.
 PASS = {
@@ -187,7 +187,7 @@ def main() -> int:
 
     print(f"\nResults ({args.bank} bank, {len(rows)} pictures, {WIDTH}x{HEIGHT})")
     print(f"  pose returned       {len(found)}/{len(rows)}   wrong poses: {summary['wrong_poses']}"
-          f"   corners used, median: {summary['corners_median']:.0f} of 25")
+          f"   corners used, median: {summary['corners_median']:.0f} of {len(grid_all)}")
     print(f"  error on the board  median {summary['on_board_median_mm']:.2f} mm   worst {summary['on_board_worst_mm']:.2f} mm")
     print(f"  camera position     median {summary['position_median_mm']:.2f} mm   worst {summary['position_worst_mm']:.2f} mm")
     print(f"  camera rotation     median {summary['rotation_median_deg']:.3f} deg  worst {summary['rotation_worst_deg']:.3f} deg")
