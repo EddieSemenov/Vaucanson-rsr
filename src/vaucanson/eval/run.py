@@ -19,6 +19,7 @@ import sys
 from pathlib import Path
 
 from vaucanson.eval.runner import CLIP_WARN_FRACTION, run_eval
+from vaucanson.eval.stats import fingerprint
 from vaucanson.policy.base import Policy
 from vaucanson.policy.estimator import KnownBoardEstimator, OracleEstimator
 from vaucanson.policy.scripted import ScriptedPolicy
@@ -101,7 +102,7 @@ def main() -> int:
     summary = evaluate(args.policy, args.noise_mm, tasks, seeds, verbose=not args.quiet, actuators=actuators)
     print_summary("Results", summary)
     report = {"policy": args.policy, "bank": args.bank, "seeds": seeds, "noise_mm": args.noise_mm,
-              "actuators": args.actuators, **summary}
+              "actuators": args.actuators, "configuration": fingerprint(), **summary}
 
     problems = []
     if args.check:
