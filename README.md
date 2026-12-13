@@ -6,8 +6,10 @@ Real-to-sim-to-real (RSR) for low-cost robot arms: calibrate your arm, then meas
 be trusted. Named after Jacques de Vaucanson, the 18th-century engineer whose machines imitated real life.
 
 Today it is a manipulation stack for the [PAROL6](https://github.com/Source-Robotics/PAROL6-Desktop-robot-arm) 6-DOF desktop arm with the
-MSG gripper and its gripper camera: a MuJoCo simulation, an eval harness, a scripted pick-and-place baseline, and
-(later) perception and learned policies measured against that baseline on the same seeds.
+MSG gripper and its gripper camera: a MuJoCo simulation, an eval harness, a scripted pick-and-place baseline, a
+scene pipeline that turns a phone scan of the desk into a sim scene, a touch-point calibration solver and the
+first piece of perception (an external camera finding its own pose from the chess board). Piece perception and
+learned policies come later, measured against the baseline on the same seeds.
 
 Everything here is developed and measured in simulation. The only code that can command the real arm is the
 unexecuted bring-up draft in `hardware/`, which nothing else imports and only Eddie runs.
@@ -28,9 +30,9 @@ One flow, five stages, each usable on its own:
 | `report` | Whether sim ranks the controllers in the real order, and the gap per task, with confidence intervals | Built here. Core |
 
 Build order: real chess trials on the PAROL6, the calibration wizard, the paired sim/real evaluation, then the
-SO-101, then the scan, agent and cloud stages. This repository holds the PAROL6 simulation, eval harness and
-scene pipeline. Nothing has run on the real arm yet; that is the next step (M4). `hardware/` holds a first
-draft of the bring-up scripts, written without the arm and never executed.
+SO-101, then the scan, agent and cloud stages. Nothing has run on the real arm yet: its electronics are still
+being built. `hardware/` holds a first draft of the bring-up scripts, written without the arm and never
+executed. Until the arm moves, the work is whatever makes the first real trials go faster (see "What is next").
 
 ![The simulated arm at the left end of the desk with the chess board in front of it, and a lamp, plant and model rocket on the shelf beside it](docs/images/desk_v0_overview.png)
 
@@ -45,17 +47,48 @@ colour, the wood floor and the desk legs are for looks and are not measured.*
 the grid corners it found, with their rank and file; yellow rings are where the solved camera pose puts all 49.
 Corners under a pawn, the gripper or a shadow edge are left out. Sim only; no real image yet.*
 
+## What works today
+
+All of it in simulation, with numbers from the `dev` seeds (20 episodes unless said otherwise).
+
+- A pawn is picked up and placed on a named square of an 8x8 board by a scripted policy that is given true
+  poses: 20/20, median placement error 0.4 mm. This is the baseline everything else is compared with.
+- The same policy made worse on purpose, to see what it tolerates. Pose noise: 95% at 2 mm, 80% at 3 mm, 60% at
+  4 mm, so perception has to be good to about 2 mm. Hidden joint-zero errors: 20/20 at 0.5 degrees, 18/20 at
+  1 degree, 8/20 at 2. No perception at all (board from calibration, pawn assumed on its square): 14/20.
+- Every command goes through a safety filter: joint position, velocity and acceleration limits, and an optional
+  keep-out that brakes before the arm comes too close to the desk or what stands on it.
+- The desk exists as a scene three ways: boxes from measurements (`desk_v0`), a phone LiDAR scan converted to
+  collision shapes plus a coloured mesh, and the same scan with everything standing on the desk removed. Two
+  scan apps have been tried on the real desk. Scans and anything rendered from them stay out of the repository.
+- An external camera works out where it is from the board's grid corners alone, no printed markers: a pose in
+  40 of 40 pictures, 0.10 mm median error on the board. It returns nothing when it cannot answer safely.
+- The sim arm can be drawn over a camera picture and scored by overlap, which shows a 1 degree joint error or a
+  camera 10 mm out of place.
+- A calibration solver fits the arm's base pose, tip offset and joint offsets from touch points. On generated
+  data with 0.5 mm noise, 12 touches predict the tip to 0.4 mm at the median.
+- Two eval runs can be compared on matched seeds with a bootstrap interval. The comparison refuses runs whose
+  configs or simulator version differ.
+- A policy can be recorded as test vectors and checked later. The loop that will drive the real arm refuses a
+  policy that does not reproduce them, and it is tested against the simulator.
+- The pawn is one profile: the sim's collision shape, the mesh in renders and the printable STL all come from it.
+
+![The pawn's profile: 14 mm base, 40 mm tall, collar and head both 11 mm across](docs/images/pawn_profile.svg)
+
+Not there yet: finding the pieces in a camera image, anything on the real arm, learned policies, and a report
+that sets real trials beside sim runs.
+
 ## Status
 
 | Milestone | What it is | State |
 |---|---|---|
 | M0 | The vendored PAROL6 model loads and is stable | Done |
-| M1 | Eval harness and scripted baseline | Done: 20/20 on the dev seeds, median placement error 0.5 mm |
+| M1 | Eval harness and scripted baseline | Done: 20/20 on the dev seeds, median placement error 0.4 mm |
 | S1 | The desk as a static scene | Done. Desk size from the product listing, arm position as described, neither tape-measured |
-| S2 | Phone scan to scene | Passes on one real scan of the desk (2026-12-13), in colour. Scan scenes stay out of the repository |
+| S2 | Phone scan to scene | Passes on one real scan of the desk (Scaniverse, 2026-12-13), in colour, with an option that clears the desk top. A second app (Polycam) gives a desk 44 to 49 mm too small, not explained. Scan scenes stay out of the repository |
 | S3 | Keep-out in the safety layer | Done, on the tape-box desk with the arm where it was described; off by default. It tests the command, not where the arm is, and relies on a 20 mm desk margin (5 mm for the fingers) to cover a lagging arm |
-| P1 | External camera finds its own pose from the board's grid corners | Done in sim: 40/40 dev pictures, error on the board 0.19 mm median, 0.68 mm worst; camera position 1.0 mm median. Tuned on the dev seeds; heldout not run; no real image yet |
-| M2 | Perception from the gripper camera | Not started. Target: about 3 mm position error. Camera geometry and an arm overlay (sim arm drawn over a camera image, scored by overlap) are in place |
+| P1 | External camera finds its own pose from the board's grid corners | Done in sim: 40/40 dev pictures, error on the board 0.10 mm median, 0.41 mm worst; camera position 0.50 mm median. Tuned on the dev seeds; heldout not run; no real image yet |
+| M2 | Perception from the gripper camera | Not started. Target: about 2 mm position error (it was 3 mm on the earlier 6x6 board). Camera geometry and an arm overlay (sim arm drawn over a camera image, scored by overlap) are in place |
 | M3 | Closed loop on perception, held-out seeds | Not started |
 | M4 | Hardware trials | Not started. Bring-up scripts and a trial runner drafted in `hardware/`, never executed. The loop the runner uses (`eval/live.py`) is tested in sim. A no-perception baseline (`scripted-blind`) scores 14/20 on the dev seeds. Run by Eddie only |
 | C1 | Calibration from touch points: base pose, tip offset, joint offsets | Solver done on generated data (tip predicted to 0.4 mm median from 12 touches with 0.5 mm noise). No real log yet |
@@ -65,7 +98,43 @@ Corners under a pawn, the gripper or a shadow edge are left out. Sim only; no re
 | R1 | RAX agent exploration in sim, in a separate repository | Backend done (`parol6_sim` in EddieSemenov/rax); first agent session next |
 | R2 | RAX on the real arm | Not started. After M4 prep |
 
-`PLAN.md` has the full plan, the pass criteria and the measured results for each finished milestone.
+`PLAN.md` has the full plan, the pass criteria and the measured results for each finished milestone. Numbers
+there dated before 2026-12-13 are for the earlier 6x6 board with 28 mm squares.
+
+## What is next
+
+In sim, in this order:
+
+1. Score camera placements: how often the arm hides the board or the pawn from a given mount, and how many
+   pixels a square gets. This also answers whether a second external camera earns its place. The supported
+   setup is two fixed external cameras plus the gripper camera.
+2. The real-trial report: read the logs the live loop writes and set success rate and failure labels beside
+   the sim runs, with intervals. It is the biggest gap in the eval.
+3. More from the desk scan: a tabletop texture taken as the median of many frames, which removes the arm and
+   loose objects; the keep-out check against the scanned scene; the unexplained Polycam desk size.
+4. Compare ways of rebuilding the desk, scored the same way: measured boxes, LiDAR mesh, Gaussian splat and
+   perhaps photogrammetry. The splat needs a GPU and new packages.
+5. Partial-progress scores (reached, grasped, lifted, placed), and more tasks and episodes. 20 episodes cannot
+   tell 90% from 100%.
+
+On the arm, once its electronics are finished (Eddie only, order in `hardware/README.md`):
+
+1. Joint check against the sim, then homing repeatability, backlash and delay, which replace the guessed
+   numbers in `configs/actuator_profiles.json`.
+2. Touch points and the calibration fit. Pass: tip error at 10 board points halves and is 3 mm or less at the
+   median.
+3. 50 logged chess trials on randomised squares, at least 80% success, every failure labelled.
+
+After that: the calibration wizard, the paired sim/real evaluation with at least four controller variants,
+then the SO-101.
+
+Needed from Eddie before some of this can move: tape measurements of the desk and the arm's base position and
+yaw (`configs/room.json` holds described values), photos from three or four places a camera could be mounted,
+and a printed board with 21 mm squares and a printed pawn.
+
+Known loose ends: the board-pose check has not been run on the heldout seeds; with pawns on neighbouring
+squares (7 mm apart) the baseline scored 9/10 and the miss was not looked into, which a full chess position
+needs; the accuracy target for now is hobbyist level, not the 3 mm of the calibration wizard.
 
 ## How a control step flows
 
@@ -207,7 +276,9 @@ src/vaucanson/
     textures.py         procedural textures (the wood floor)
 hardware/               bring-up scripts for the real arm. A first draft, never executed. See hardware/README.md
 tests/                  fast tests for all of the above (never for hardware/)
-CLAUDE.md               conventions, sources and hard rules for working in this repo
+docs/images/            the pictures in this README
+.github/workflows/      CI: the fast tests on pull requests and pushes to main
+CLAUDE.md               conventions, sources and hard rules for working in this repo (AGENTS.md points to it)
 PLAN.md                 milestones, pass criteria and results
 ```
 
@@ -218,6 +289,8 @@ PLAN.md                 milestones, pass criteria and results
   top corner) and moved into the world frame using the base pose in `configs/room.json`.
 - Control runs at 20 Hz. An action is a joint delta for the six arm joints plus an absolute gripper target
   (0 = open, 1 = closed).
+- The board is 8x8 with 21 mm squares (168 mm across), files a..h and ranks 1..8, a1 dark and nearest the arm
+  on its left. The pawn has a 14 mm base and is 40 mm tall.
 - Compare configurations on the same seeds, with at least 10 episodes per task. The `heldout` seeds are never
   used for tuning.
 
