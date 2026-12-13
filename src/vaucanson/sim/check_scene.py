@@ -1,7 +1,7 @@
 """S1 check: a static scene loads next to the arm and does not get in its way.
 
     MUJOCO_GL=egl PYTHONPATH=src .venv/bin/python -m vaucanson.sim.check_scene desk_v0 [--out runs/s1]
-        [--no-baseline] [--no-render]
+        [--no-baseline] [--no-render] [--size 1920x1080] [--view AZIMUTH,ELEVATION,DISTANCE] [--look-at X,Y]
 
 Checks (each prints PASS or FAIL; exit code 1 if any fails):
   load       compiles with no warnings; every scene geom is env_*; desk top and floor agree with configs/room.json
@@ -9,7 +9,8 @@ Checks (each prints PASS or FAIL; exit code 1 if any fails):
              from each; reports the smallest arm-to-scene distance
   baseline   scripted baseline on the dev bank with and without the scene, same seeds: the success rate with
              the scene lies inside the 95% Wilson interval of the run without it; parked pawns touch no env_* geom
-  render     one msg_camera frame and one overview frame
+  render     one msg_camera frame and one overview frame. --size, --view and --look-at change the overview
+             only (for README pictures); the defaults are 640x360 from the front right, aimed at the desk's centre
 
 Metres, radians, seconds.
 """
@@ -169,13 +170,38 @@ def check_baseline(scene: str) -> dict:
     return {"problems": problems, **summaries}
 
 
-def check_render(scene: str, out_dir: Path) -> dict:
+DEFAULT_SIZE = (640, 360)  # overview width, height [px]
+DEFAULT_VIEW = (110.0, -25.0, 1.9)  # azimuth [deg, relative to the desk], elevation [deg], distance [m]: front right
+
+
+def _numbers(text: str, n: int, sep: str = ",") -> tuple[float, ...]:
+    parts = text.lower().split(sep)
+    if len(parts) != n:
+        raise argparse.ArgumentTypeError(f"expected {n} numbers separated by '{sep}', got '{text}'")
+    try:
+        return tuple(float(p) for p in parts)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a number in '{text}'") from None
+
+
+def _size(text: str) -> tuple[int, int]:
+    w, h = _numbers(text, 2, "x")
+    if w < 1 or h < 1 or w != int(w) or h != int(h):
+        raise argparse.ArgumentTypeError(f"size must be WIDTHxHEIGHT in whole pixels, got '{text}'")
+    return int(w), int(h)
+
+
+def check_render(scene: str, out_dir: Path, size: tuple[int, int] = DEFAULT_SIZE,
+                 view: tuple[float, float, float] = DEFAULT_VIEW,
+                 look_at: tuple[float, float] | None = None) -> dict:
+    """`look_at` is a point on the desk in the room frame [m]; None is the desk's centre."""
     from vaucanson.sim.check_model import write_png
     from vaucanson.sim.chess import ChessEnv, load_tasks
 
     problems, files = [], []
     try:
-        env = ChessEnv(render=True, scene=scene)  # 640x360, the env's default image size
+        env = ChessEnv(render=True, scene=scene)  # the msg_camera frame stays at the env's default 640x360
+        overview_renderer = None
         try:
             obs = env.reset(load_tasks()[0], 0)
             out_dir.mkdir(parents=True, exist_ok=True)
@@ -185,16 +211,24 @@ def check_render(scene: str, out_dir: Path) -> dict:
             cam.type = mujoco.mjtCamera.mjCAMERA_FREE
             base = load_base_pose()
             desk = json.loads(ROOM_FILE.read_text())["desk"]
-            cam.lookat[:] = base.to_world([desk["width"] / 2, desk["depth"] / 2, 0.1])
-            cam.distance, cam.azimuth, cam.elevation = 1.9, 110.0 - np.degrees(base.yaw), -25.0  # from the front right
-            env._renderer.update_scene(env.data, camera=cam, scene_option=env._vopt)
-            overview = env._renderer.render().copy()
+            x, y = look_at if look_at is not None else (desk["width"] / 2, desk["depth"] / 2)
+            cam.lookat[:] = base.to_world([x, y, 0.1])
+            azimuth, elevation, distance = view
+            cam.distance, cam.azimuth, cam.elevation = distance, azimuth - np.degrees(base.yaw), elevation
+            width, height = size
+            vis = env.model.vis.global_  # the offscreen buffer must be at least as large as the picture
+            vis.offwidth, vis.offheight = max(vis.offwidth, width), max(vis.offheight, height)
+            overview_renderer = mujoco.Renderer(env.model, height=height, width=width)
+            overview_renderer.update_scene(env.data, camera=cam, scene_option=env._vopt)
+            overview = overview_renderer.render().copy()
             write_png(out_dir / "overview.png", overview)
             files.append(str(out_dir / "overview.png"))
             for name, img in ((CAMERA, obs.image), ("overview", overview)):
                 if img.std() < 1.0:
                     problems.append(f"{name} frame is blank")
         finally:
+            if overview_renderer is not None:
+                overview_renderer.close()
             env.close()
     except Exception as e:  # no GL backend, or the renderer failed
         problems.append(f"render failed: {type(e).__name__}: {e}")
@@ -207,6 +241,15 @@ def main() -> int:
     ap.add_argument("--out", default=str(REPO / "runs" / "s1"))
     ap.add_argument("--no-baseline", action="store_true", help="skip the two eval runs")
     ap.add_argument("--no-render", action="store_true")
+    ap.add_argument("--size", type=_size, default=DEFAULT_SIZE, metavar="WxH",
+                    help="overview picture size in pixels (default 640x360)")
+    ap.add_argument("--view", type=lambda t: _numbers(t, 3), default=DEFAULT_VIEW, metavar="AZ,EL,DIST",
+                    help="overview camera: azimuth and elevation in degrees, distance in metres "
+                         "(default 110,-25,1.9, from the front right; 85,-28,1.35 is from the front). "
+                         "Write it as --view=85,-28,1.35: the = keeps the negative number from reading as an option")
+    ap.add_argument("--look-at", type=lambda t: _numbers(t, 2), default=None, metavar="X,Y",
+                    help="point on the desk the overview camera aims at, room frame, metres "
+                         "(default: the desk's centre)")
     args = ap.parse_args()
     out_dir = Path(args.out)
 
@@ -216,7 +259,7 @@ def main() -> int:
     if not args.no_baseline:
         checks.append(("baseline", lambda: check_baseline(args.scene)))
     if not args.no_render:
-        checks.append(("render", lambda: check_render(args.scene, out_dir)))
+        checks.append(("render", lambda: check_render(args.scene, out_dir, args.size, args.view, args.look_at)))
 
     report, failed = {"scene": args.scene}, False
     for name, fn in checks:

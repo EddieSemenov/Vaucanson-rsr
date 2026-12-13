@@ -201,6 +201,10 @@ PYTHONPATH=src .venv/bin/python -m vaucanson.eval.run --bank dev --sweep 0,2,3,4
 # S1: the desk scene loads, the arm is clear of it, the baseline still works in it; writes runs/s1/*.png
 MUJOCO_GL=egl PYTHONPATH=src .venv/bin/python -m vaucanson.sim.check_scene desk_v0
 
+# The scan pictures in this README: the overview at 1920x1080 from the front (then saved as JPEG)
+MUJOCO_GL=egl PYTHONPATH=src .venv/bin/python -m vaucanson.sim.check_scene desk_scan --no-baseline \
+    --size 1920x1080 --view=85,-28,1.35 --look-at 0.32,0.25
+
 # S3: random commands never breach the keep-out; baseline with it off and on
 PYTHONPATH=src .venv/bin/python -m vaucanson.control.check_keepout
 
