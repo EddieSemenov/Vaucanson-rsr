@@ -38,7 +38,8 @@ configs/              limits, tasks, seed banks, actuator profiles, firmware joi
 src/vaucanson/
   sim/                Env protocol, MuJoCo envs, model checks, rendering, seeded variation, imperfect-arm wrapper
   control/            safety filter, kinematics and IK, motion timing
-  eval/               episode runner, metrics, seed banks, failure labels, policy test vectors
+  eval/               episode runner, metrics, seed banks, failure labels, policy test vectors,
+                      paired comparison with bootstrap intervals and a configuration gate
   calib/              fits from logged data (touch points). Reads logs only; never talks to the arm
   scene/              phone scan to scene converter, asset library converter
   perception/         camera geometry (pinhole, OpenCV conversions), sim-arm overlay on camera images;
@@ -147,6 +148,7 @@ PYTHONPATH=src .venv/bin/python -m vaucanson.eval.testvectors verify --policy sc
 PYTHONPATH=src .venv/bin/python -m vaucanson.eval.run --policy scripted-blind --bank dev      # no perception
 PYTHONPATH=src .venv/bin/python -m vaucanson.sim.pieces --stl assets/tasks/pawn.stl           # regenerate the printable pawn
 MUJOCO_GL=egl PYTHONPATH=src .venv/bin/python -m vaucanson.perception.check_overlay       # arm overlay: IoU against known errors
+PYTHONPATH=src .venv/bin/python -m vaucanson.eval.compare <a.json> <b.json>               # paired difference with interval; refuses drifted configs
 ```
 
 Eddie only, on the arm (never run these as the agent; hard rule 1):
