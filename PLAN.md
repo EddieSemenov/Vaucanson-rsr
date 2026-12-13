@@ -155,7 +155,7 @@ Next, in order
 1. Board-corner detector on rendered images, then camera pose from it, scored against the true pose.
    Done 2026-12-13, see "Board corners and camera pose" below.
 2. Camera placement scored in sim: how often the arm hides the board or pawn, and pixels per square.
-3. The clear-desk option in `scene/scan2sim.py`, tested on the synthetic room.
+3. The clear-desk option in `scene/scan2sim.py`, tested on the synthetic room. Done 2026-12-13, see S2.
 4. The real-trial report (eval gap 1 above).
 5. With the scan: run `scan2sim` on it, the median tabletop texture, the reconstruction comparison. The
    splat arm needs a GPU and new packages (ask first, hard rule 3), so it runs on the WSL machine.
@@ -584,8 +584,17 @@ real scan of the desk.
   partly hidden by clutter, or the scan's scale. Scaniverse is 8 and 22 mm small on the same desk. Height is
   9 mm low in one app and 8 mm high in the other, so a tape measurement is needed to rank them on height. The
   Polycam picture is cleaner. Scaniverse is the scene in use (`desk_scan`); Polycam is `desk_scan_polycam`.
-- Still open on the real scan: the hole in the scanned desk top under the arm base is not filled; clutter is
-  not removed (step 3 of the Next list); S3 has not been run against the scanned scene; one scan, one app.
+- Clear desk, 2026-12-13: `--clear-desk` drops everything standing on the desk top (over the fitted top, more
+  than 12 mm above it, not part of a wall) from collision and from the visual mesh. A visual-only box in the
+  scan's median desk colour sits 3 mm under the desk plane and shows through the gaps, including the one under
+  the scanned arm; it is written for every scan scene. Tested on the synthetic room (both boxes on the desk go,
+  a lamp on the cabinet beside it and the wall stay). On the Scaniverse scan: S2 and S1 PASS, 20/20, 25
+  collision geoms (27 without the option); scene `desk_clear`. On the Polycam scan the same desk-size failure
+  as before; scene `desk_clear_polycam`. Seen in the pictures: the cutting mat stays (it is flat, within the
+  surface band); the gaps are a flat brown, plainer than the wood; a few scraps of scanned objects within
+  12 mm of the surface and near the wall remain. The two real scenes were judged by eye, not scored.
+- Still open on the real scan: gaps in the desk top are filled only with a flat colour; S3 has not been run
+  against the scanned scene; the Polycam desk size is unexplained; one scan per app.
 
 - Synthetic room (floor, desk, wall, a cabinet top at desk height 11 cm away, two boxes; 1 mm noise, turned,
   tilted 0.4 degrees, y-up or z-up): desk height within 1 mm, desk size within 2 mm, wall yaw within 0.1
