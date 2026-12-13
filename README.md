@@ -1,4 +1,6 @@
-# Vaucanson RSR
+# Project Vaucanson RSR
+
+"Project Vaucanson RSR" is a working name and is not final.
 
 Real-to-sim-to-real (RSR) for low-cost robot arms: calibrate your arm, then measure how far the simulation can
 be trusted. Named after Jacques de Vaucanson, the 18th-century engineer whose machines imitated real life.
@@ -45,7 +47,8 @@ colour, the wood floor and the desk legs are for looks and are not measured.*
 | S1 | The desk as a static scene | Done, on placeholder measurements |
 | S2 | Phone scan to scene | Converter written; only run on a synthetic room so far |
 | S3 | Keep-out in the safety layer | Done, on the placeholder desk; off by default |
-| M2 | Perception from the gripper camera | Not started. Target: about 3 mm position error |
+| P1 | External camera finds its own pose from the board's grid corners | Done in sim: 40/40 dev pictures, error on the board 0.19 mm median, 0.68 mm worst; camera position 1.0 mm median. Tuned on the dev seeds; heldout not run; no real image yet |
+| M2 | Perception from the gripper camera | Not started. Target: about 3 mm position error. Camera geometry and an arm overlay (sim arm drawn over a camera image, scored by overlap) are in place |
 | M3 | Closed loop on perception, held-out seeds | Not started |
 | M4 | Hardware trials | Not started. Bring-up scripts and a trial runner drafted in `hardware/`, never executed. The loop the runner uses (`eval/live.py`) is tested in sim. A no-perception baseline (`scripted-blind`) scores 18/20 on the dev seeds. Run by Eddie only |
 | C1 | Calibration from touch points: base pose, tip offset, joint offsets | Solver done on generated data (tip predicted to 0.4 mm median from 12 touches with 0.5 mm noise). No real log yet |
@@ -125,6 +128,15 @@ PYTHONPATH=src .venv/bin/python -m vaucanson.sim.pieces --stl assets/tasks/pawn.
 
 # S2: turn a phone scan (in metres) into a scene and check it against the tape values
 PYTHONPATH=src .venv/bin/python -m vaucanson.scene.scan2sim <mesh> --name desk_scan --check
+
+# Arm overlay: how small a joint or camera error shows up as lost overlap; writes runs/overlay/*.png
+MUJOCO_GL=egl PYTHONPATH=src .venv/bin/python -m vaucanson.perception.check_overlay
+
+# P1: external cameras find their pose from the board's corners; writes annotated pictures to runs/board_pose/
+MUJOCO_GL=egl PYTHONPATH=src .venv/bin/python -m vaucanson.perception.check_board_pose
+
+# Compare two eval result files on matched seeds, with an interval; refuses runs whose configs differ
+PYTHONPATH=src .venv/bin/python -m vaucanson.eval.compare <a.json> <b.json>
 ```
 
 Each check prints `PASS` or `FAIL` per part and exits non-zero on failure. Results go to `runs/`, which is not
@@ -171,6 +183,13 @@ src/vaucanson/
     run.py              command line for the runner
     testvectors.py      record a policy's inputs and outputs; verify a loaded policy reproduces them
     live.py             one episode against a live arm: verify vectors, keep time, stop on trouble, log
+    stats.py, compare.py  paired difference between two runs with a bootstrap interval; config fingerprint gate
+  perception/
+    geometry.py         pinhole camera maths and the conversions to and from OpenCV's camera frame
+    board.py            the board's grid corners in an image, and the camera pose from them
+    view.py             any episode rendered from a camera that is not on the arm
+    overlay.py          the sim arm drawn over a camera image, with an overlap score
+    check_overlay.py, check_board_pose.py  the two rendered checks
   calib/
     touch.py            C1: base pose, tip offset and joint offsets from touch points
   scene/
@@ -201,6 +220,9 @@ PLAN.md                 milestones, pass criteria and results
 - Velocity limits are taken from the PAROL commander and not confirmed on this arm; the acceleration limit is
   a placeholder.
 - The simulated camera is not calibrated against the real one.
+- The board-corner detector has only seen rendered pictures, with an ideal lens. It assumes a1 is a dark square
+  and an unmirrored image, and gives no answer from very low angles or when a whole edge line of the grid is
+  hidden. PLAN.md lists what a redteam run found.
 - The desk scene is not tape-measured yet (see Status).
 
 ## Hardware
@@ -209,6 +231,18 @@ Hardware trials are run by Eddie only. Code that talks to the real arm lives und
 imported or run by the simulation, eval or test code. What is there now is a first draft of the bring-up
 scripts (joint check, touch-point logger, trial logger, gripper control, a chess trial runner), written from the PAROL6 API's source without the arm
 and never executed. `hardware/README.md` has the bring-up order and the checklist.
+
+## Use at your own risk
+
+This software can move a real robot arm. An arm can pinch, hit, break what is around it and damage itself.
+Nothing here has been run on hardware, and the simulation is not a guarantee of what a real arm will do (see
+"What the simulation does not tell you").
+
+You use this repository entirely at your own risk. The author accepts no responsibility and no liability for
+any damage, injury or loss that comes from using it, whether to a robot, other property or people. It is
+provided as is, with no warranty of any kind; the `LICENSE` file says the same in legal terms. If you run it on
+a real arm, you are responsible for doing so safely: keep clear of the arm, keep an emergency stop within
+reach, and check every limit and mapping against your own hardware first.
 
 ## Sources
 
@@ -222,9 +256,6 @@ and never executed. `hardware/README.md` has the bring-up order and the checklis
   only, no textures. See `assets/library/nasa/ATTRIBUTION.md`.
 - PAROL6 Python API (`PCrnjak/PAROL6-python-API`, GPL-3.0): called from `hardware/arm.py`, not included here
   and not installed by `requirements.txt`.
-- Two ideas are from Micah Zinnerman's talk "Sim to real on one desk" (NVIDIA Robotics Office Hours, December
-  2026): fitting the scene from the arm's own recorded motion, and shipping test vectors with a policy. No
-  code from it.
 - Kinematics, safety filter and the structure of the scripted policy are ported from Eddie's own earlier work.
 
 `CLAUDE.md` lists every source and what may and may not be copied from it.

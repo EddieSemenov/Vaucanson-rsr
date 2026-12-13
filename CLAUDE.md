@@ -1,4 +1,6 @@
-# Vaucanson RSR (repository vaucanson-rsr, package vaucanson)
+# Project Vaucanson RSR (repository vaucanson-rsr, package vaucanson)
+
+"Project Vaucanson RSR" is a working name and is not final. Do not rename the repository or the package for it.
 
 Lines marked TBD are placeholders, not working commands.
 
@@ -27,7 +29,7 @@ When in doubt about a source, re-implement from the idea and say where the idea 
 
 ## Layout
 
-`scripts/` is planned and does not exist yet. `perception/` holds camera geometry and the arm overlay so far. Everything else exists.
+`scripts/` is planned and does not exist yet. `perception/` holds camera geometry, the arm overlay and the board-corner detector so far. Everything else exists.
 
 ```
 assets/parol6/        vendored MJCF and meshes (unmodified), LICENSE, ATTRIBUTION
@@ -42,8 +44,9 @@ src/vaucanson/
                       paired comparison with bootstrap intervals and a configuration gate
   calib/              fits from logged data (touch points). Reads logs only; never talks to the arm
   scene/              phone scan to scene converter, asset library converter
-  perception/         camera geometry (pinhole, OpenCV conversions), sim-arm overlay on camera images;
-                      pose estimation from cameras to follow
+  perception/         camera geometry (pinhole, OpenCV conversions), sim-arm overlay on camera images,
+                      board-corner detector and external-camera pose from it, the scene seen from any camera;
+                      piece pose estimation to follow
   policy/             Policy interface, scripted baseline, VLA wrappers, dataset recorder
 hardware/             code that talks to the real arm. Written here, never run or imported by anything else.
                       All of it is unexecuted; see hardware/README.md
@@ -94,6 +97,9 @@ runs/                 results, checkpoints, datasets (git-ignored)
 - World frame: z up, origin at the arm base. Quaternions in MuJoCo order (w, x, y, z).
 - Camera: `msg_camera` on `msg_gripper_link`, 1280x720, 51.5 degrees vertical FOV. Uncalibrated against the
   real camera. Images are HxWx3 uint8 RGB.
+- External cameras find their own pose from the board's 25 inner grid corners (`perception/board.py`), in the
+  board frame: origin at the board's centre on the table, x along the ranks, y along the files, z up. The
+  half-turn is settled by a rough camera position. When it cannot answer safely it returns None, never a guess.
 - Pose error is reported in millimetres and degrees for reading. Stored values stay in metres and radians.
 - Model caveat: actuator gains, torque limits, link masses and inertias in the upstream model are estimates
   inherited from PAR6, not measured on a PAROL6. Three things are changed in our layer (`sim/model.py`), never
@@ -148,6 +154,7 @@ PYTHONPATH=src .venv/bin/python -m vaucanson.eval.testvectors verify --policy sc
 PYTHONPATH=src .venv/bin/python -m vaucanson.eval.run --policy scripted-blind --bank dev      # no perception
 PYTHONPATH=src .venv/bin/python -m vaucanson.sim.pieces --stl assets/tasks/pawn.stl           # regenerate the printable pawn
 MUJOCO_GL=egl PYTHONPATH=src .venv/bin/python -m vaucanson.perception.check_overlay       # arm overlay: IoU against known errors
+MUJOCO_GL=egl PYTHONPATH=src .venv/bin/python -m vaucanson.perception.check_board_pose    # external camera pose from the board's corners
 PYTHONPATH=src .venv/bin/python -m vaucanson.eval.compare <a.json> <b.json>               # paired difference with interval; refuses drifted configs
 ```
 

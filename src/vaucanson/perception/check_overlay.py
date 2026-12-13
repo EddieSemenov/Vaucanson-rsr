@@ -21,7 +21,7 @@ from pathlib import Path  # noqa: E402
 import cv2  # noqa: E402
 import numpy as np  # noqa: E402
 
-from vaucanson.perception.geometry import Pinhole  # noqa: E402
+from vaucanson.perception.geometry import Pinhole, look_at  # noqa: E402
 from vaucanson.perception.overlay import ArmView, draw, iou  # noqa: E402
 from vaucanson.sim.model import ARM_JOINTS, REPO  # noqa: E402
 
@@ -29,14 +29,6 @@ OUT = REPO / "runs" / "overlay"
 Q_TRUE = np.array([0.3, 0.2, 0.6, 0.0, 0.5, 0.0])  # rad: arm reaching forward over the board
 JOINT_ERRORS_DEG = (0.5, 1.0, 2.0, 5.0)
 CAMERA_ERRORS_MM = (5.0, 10.0, 20.0, 50.0)
-
-
-def look_at(pos, target):
-    back = np.asarray(pos, float) - np.asarray(target, float)
-    back /= np.linalg.norm(back)
-    right = np.cross([0.0, 0.0, 1.0], back)
-    right /= np.linalg.norm(right)
-    return np.asarray(pos, float), np.column_stack([right, np.cross(back, right), back])
 
 
 def save(path: Path, rgb: np.ndarray) -> None:
