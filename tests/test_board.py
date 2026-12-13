@@ -156,3 +156,27 @@ def test_look_at_points_the_camera():
     assert project(CAM, pos, R, [[0.1, 0.0, 0.0]])[0] == pytest.approx(CAM.centre)
     assert R.T @ R == pytest.approx(np.eye(3)) and np.linalg.det(R) == pytest.approx(1.0)
     assert R[2, 1] > 0  # image up has a component along world up
+
+
+def test_a_tiled_floor_is_not_the_board():
+    """A checker pattern that carries on past six squares is some other lattice. (Found by the redteam run:
+    the sim floor's tiles were taken for the board in small, distant pictures.)"""
+    pos, R = POSE
+    k = (np.arange(4) + 0.5) / 4 - 0.5
+    u, v, du, dv = np.meshgrid(np.arange(CAM.width), np.arange(CAM.height), k, k, indexing="xy")
+    d = rays(CAM, R, np.stack([(u + du).ravel(), (v + dv).ravel()], axis=1))
+    xy = (pos + d * (-pos[2] / d[:, 2])[:, None])[:, :2]
+    tiles = np.where(np.floor(xy / SQUARE).astype(int).sum(axis=1) % 2 == 0, 70.0, 150.0)
+    floor = tiles.reshape(CAM.height, CAM.width, 16).mean(axis=2)
+    assert detect_corners(as_image(floor)) is None
+
+
+def test_no_pose_when_the_half_turn_cannot_be_settled():
+    """From almost straight above, the two half-turn poses are a few centimetres apart: closer than a rough
+    position can tell. With no rough position the caller has taken the labels as they are, so a pose comes back."""
+    pose = look_at([0.03, -0.02, 0.36], [0.0, 0.0, 0.0])
+    corners = detect_corners(as_image(draw_board(*pose)))
+    assert corners is not None
+    assert camera_pose(CAM, corners, near=pose[0]) is None
+    assert camera_pose(CAM, corners, near=pose[0], near_error=0.01) is not None
+    assert camera_pose(CAM, corners) is not None

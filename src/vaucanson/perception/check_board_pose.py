@@ -50,6 +50,7 @@ ELEVATION = (np.radians(30.0), np.radians(65.0))          # above the table
 AZIMUTH = (np.radians(20.0), np.radians(110.0))           # from straight ahead of the arm; mirrored for camera 2
 AIM_JITTER = 0.03                                         # m, how far off the board centre the camera points
 ROUGH_POSITION_ERROR = 0.10                               # m per axis
+NEAR_ERROR = float(np.hypot(ROUGH_POSITION_ERROR, ROUGH_POSITION_ERROR)) + 0.01  # horizontal, plus the board's own jitter
 
 WRONG_MM = 5.0  # error on the board beyond which a returned pose counts as wrong (a shifted grid is 28 mm)
 
@@ -133,7 +134,7 @@ def main() -> int:
 
                     row = {"task": task.name, "seed": int(seed), "camera": k, "found": False, "corners": 0}
                     corners, est = detect_corners(image), None
-                    fit = camera_pose(cam, corners, near=near) if corners is not None else None
+                    fit = camera_pose(cam, corners, near=near, near_error=NEAR_ERROR) if corners is not None else None
                     if fit is not None:
                         est = fit[:2]
                         row.update(found=True, corners=len(corners), reprojection_rms_px=fit[2], **score(cam, true, est))
@@ -158,7 +159,7 @@ def main() -> int:
         env.close()
 
     found = [r for r in rows if r["found"]]
-    good = found  # nothing is left out of the statistics
+    good = found  # every returned pose counts; pictures with no pose have no error and show in the found fraction
     wrong = sum(r["wrong"] for r in found)
 
     def stat(key, fn):

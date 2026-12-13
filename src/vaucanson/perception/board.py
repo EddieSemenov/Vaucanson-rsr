@@ -14,6 +14,11 @@ on each of the four outer lines of the 5x5 grid, or it cannot tell where the gri
 The half-turn: a board turned 180 degrees looks the same, so the image alone gives two camera poses, one on
 each side of the board. `camera_pose` takes a rough idea of where the camera is and returns the nearer one.
 
+What it takes on trust, and gets wrong without warning if it is not so:
+- a1 is a dark square (the quarter turn is read from the square colours);
+- the image is not mirrored (some webcams mirror; the grid of a mirrored board is still a valid grid);
+- the camera's field of view is the one given, with no lens distortion.
+
 Pixel conventions are those of perception/geometry.py. Metres and radians.
 """
 
@@ -266,8 +271,9 @@ def detect_corners(image: np.ndarray) -> Corners | None:
     if len(uv) < MIN_CORNERS:
         return None
 
-    # The 5x5 grid within the lattice: the window that holds the most points. If a whole outer line of the
-    # grid is hidden, the window cannot be placed and nothing is reported.
+    # The 5x5 grid within the lattice: the window that holds the most points (a weak corner on the board's
+    # outer edge sometimes survives, one line out). If a whole outer line of the grid is hidden, the window
+    # cannot be placed and nothing is reported.
     for axis in (0, 1):
         vals = coords[:, axis]
         starts = range(vals.min(), max(vals.max() - N_LINES + 1, vals.min()) + 1)
@@ -304,7 +310,23 @@ def detect_corners(image: np.ndarray) -> Corners | None:
     even = cells[inside].sum(axis=1) % 2 == 0
     if even.all() or not even.any():
         return None
-    if np.median(level[even]) > np.median(level[~even]):
+    gap = float(np.median(level[even]) - np.median(level[~even]))
+    if abs(gap) < CROSSING_MARGIN:
+        return None  # the two colours cannot be told apart, so neither can the quarter turn
+
+    # The board is six squares each way and then stops. If the squares one further out carry on the same
+    # pattern, this is a larger lattice (a tiled floor, a tablecloth), not the board.
+    ring = np.array([(i, j) for i in range(-2, N_LINES + 1) for j in range(-2, N_LINES + 1)
+                     if i in (-2, N_LINES) or j in (-2, N_LINES)])
+    rpx = np.rint(_apply(H, ring + 0.5)).astype(int)
+    rin = (rpx[:, 0] >= 0) & (rpx[:, 0] < gray.shape[1]) & (rpx[:, 1] >= 0) & (rpx[:, 1] < gray.shape[0])
+    rlevel = cv2.GaussianBlur(gray, (0, 0), BLUR_SIGMA)[rpx[rin, 1], rpx[rin, 0]].astype(np.float64)
+    reven = ring[rin].sum(axis=1) % 2 == 0
+    if reven.sum() >= 4 and (~reven).sum() >= 4:
+        beyond = float(np.median(rlevel[reven]) - np.median(rlevel[~reven]))
+        if beyond * gap > 0 and abs(beyond) > 0.5 * abs(gap):
+            return None
+    if gap > 0:
         coords = np.stack([coords[:, 1], N_LINES - 1 - coords[:, 0]], axis=1)  # quarter turn
 
     order = np.lexsort((coords[:, 1], coords[:, 0]))
@@ -334,20 +356,25 @@ def _pnp(cam: Pinhole, corners: Corners) -> tuple[np.ndarray, np.ndarray, float]
     return best
 
 
-def camera_pose(cam: Pinhole, corners: Corners, near: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray, float] | None:
+def camera_pose(cam: Pinhole, corners: Corners, near: np.ndarray | None = None,
+                near_error: float = 0.15) -> tuple[np.ndarray, np.ndarray, float] | None:
     """Camera pose (pos, R) in the board frame from detected corners, and the reprojection rms in pixels.
 
-    near: rough camera position in the board frame; it only has to be on the right side of the board. Of the
-    two poses the half-turn allows, the one closer to it is returned. Without it, the labels are taken as is.
+    near: rough camera position in the board frame, good to within near_error metres horizontally. Of the two
+    poses the half-turn allows, the one closer to it is returned. Without it, the labels are taken as is.
 
-    None if no pose fits the corners to within MAX_REPROJECTION_RMS: a bad fit means the corners or their
-    labels are wrong, and no pose is better than a wrong one.
+    None when no answer can be trusted:
+    - no pose fits the corners to within MAX_REPROJECTION_RMS, so the corners or their labels are wrong;
+    - the two half-turn poses are closer together than near can tell apart, as they are for a camera almost
+      straight above the board.
     """
     fit = _pnp(cam, corners)
     if fit is None or fit[2] > MAX_REPROJECTION_RMS:
         return None
     pos, R, rms = fit
     if near is not None:
+        if np.hypot(pos[0], pos[1]) <= near_error:  # the poses are 2 * this apart
+            return None
         turn = np.diag([-1.0, -1.0, 1.0])  # 180 degrees about the board's z
         near = np.asarray(near, dtype=np.float64)
         if np.linalg.norm(turn @ pos - near) < np.linalg.norm(pos - near):

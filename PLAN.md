@@ -101,7 +101,7 @@ Built this session (all in sim; commands in CLAUDE.md)
 - `perception/geometry.py`: pinhole camera maths ported from `cre-a-team-policy`, any image size, with
   conversions to and from OpenCV's camera frame. Camera pose from the board's 25 inner corners at 0.5 m:
   exact with exact pixels; 1.3 mm median, 2.2 mm worst, with 0.25 px noise.
-  Not verified: that MuJoCo renders agree with "integer pixel = pixel centre" to the half pixel.
+  That MuJoCo renders agree with "integer pixel = pixel centre" was verified later the same day (below).
 - `perception/overlay.py`, `perception/check_overlay.py`: the sim arm rendered from any camera pose and drawn
   as an outline over an image, with overlap (IoU) as the score. Sim against sim, one side view, 1280x720:
   a 1 degree error gives IoU 0.983 (base), 0.919 (shoulder), 0.957 (elbow); the camera 10 mm sideways gives
@@ -141,11 +141,41 @@ Waiting on Eddie
 
 Next, in order
 1. Board-corner detector on rendered images, then camera pose from it, scored against the true pose.
+   Done 2026-12-13, see "Board corners and camera pose" below.
 2. Camera placement scored in sim: how often the arm hides the board or pawn, and pixels per square.
 3. The clear-desk option in `scene/scan2sim.py`, tested on the synthetic room.
 4. The real-trial report (eval gap 1 above).
 5. With the scan: run `scan2sim` on it, the median tabletop texture, the reconstruction comparison. The
    splat arm needs a GPU and new packages (ask first, hard rule 3), so it runs on the WSL machine.
+
+Board corners and camera pose (step 1, done 2026-12-13, sim only)
+- `perception/board.py`: `detect_corners` finds the grid's inner corners without needing all 25 (pawns and the
+  arm hide some); `camera_pose` solves the camera pose in the board frame with OpenCV. `perception/view.py`
+  renders any episode from a camera that is not on the arm.
+- Check: `python -m vaucanson.perception.check_board_pose`. Dev bank, both tasks, arm in its ready pose, two
+  external cameras per episode at random (0.40 to 0.65 m from the board, 30 to 65 degrees above the table, one
+  each side), 40 pictures at 1280x720, camera numbers assumed equal to the gripper camera's.
+- Pass criterion, approved by Eddie 2026-12-13 before any tuning: pose returned in at least 95% of pictures;
+  no wrong pose (more than 5 mm out on the board); error on the board median 0.5 mm, worst 1.5 mm; camera
+  position median 3 mm, worst 10 mm; rotation worst 1.0 degree. "Error on the board" is how far a pixel on a
+  square centre lands from it when carried to the board through the estimated pose.
+- Result on dev: 40/40 poses, none wrong; error on the board median 0.19 mm, worst 0.68 mm; camera position
+  median 1.0 mm, worst 3.6 mm; rotation worst 0.34 degrees. These are numbers on the bank it was tuned on.
+  The heldout bank has not been run.
+- What made the difference: the arm's hard shadow crosses the board and pulls about one corner in eight off by
+  1 to 5 px. Corners that disagree with one homography through the rest are dropped (median 19 of 25 kept).
+- Pixel convention settled (it was "not verified" above): a verifier agent compared segmentation centroids of
+  the squares with their projections, camera straight down: offset (-0.0003, +0.0001) px. MuJoCo renders agree
+  with "integer pixel = pixel centre". The same agent recomputed all 40 rows of the report with its own code;
+  they match.
+- A redteam agent found silent wrong answers outside the check's ranges; three are now refusals (None) with
+  tests: the sim floor's tiles taken for the board in small distant pictures; the half-turn picked wrongly for
+  a camera nearly overhead; the quarter turn read from colours that cannot be told apart.
+- Known limits, not fixed: assumes a1 is dark and the image is not mirrored (both give a confident wrong pose
+  otherwise); no answer below about 25 degrees elevation, from behind the arm in most views, or at 640x360
+  beyond about 0.8 m; about a third of `desk_v0` views give no answer (not looked into); the check uses the
+  same ideal intrinsics to render and to solve, so lens distortion and a wrong field of view are untested; the
+  half-turn is not really tested by the check, since the rough position it is given is always good enough.
 
 Where this runs
 - Locally (WSL): the two setup commands in CLAUDE.md. Rendering already works there.
