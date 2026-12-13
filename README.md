@@ -1,4 +1,6 @@
-# Vaucanson RSR
+# Project Vaucanson RSR
+
+"Project Vaucanson RSR" is a working name and is not final.
 
 Real-to-sim-to-real (RSR) for low-cost robot arms: calibrate your arm, then measure how far the simulation can
 be trusted. Named after Jacques de Vaucanson, the 18th-century engineer whose machines imitated real life.

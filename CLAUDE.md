@@ -1,4 +1,6 @@
-# Vaucanson RSR (repository vaucanson-rsr, package vaucanson)
+# Project Vaucanson RSR (repository vaucanson-rsr, package vaucanson)
+
+"Project Vaucanson RSR" is a working name and is not final. Do not rename the repository or the package for it.
 
 Lines marked TBD are placeholders, not working commands.
 
