@@ -34,7 +34,8 @@ draft of the bring-up scripts, written without the arm and never executed.
 
 ![The simulated arm at the left end of the desk with the chess board in front of it, and a lamp, plant and model rocket on the shelf beside it](docs/images/desk_v0_overview.png)
 
-*The `desk_v0` scene. The desk size is from the product listing; the arm position is a placeholder. The lamp, plant,
+*The `desk_v0` scene. The desk size is from the product listing; the arm sits where Eddie described it (back
+flush with the left edge, 33 cm from the back edge), not yet tape-measured. The lamp, plant,
 rocket and the loose items on the desk are stand-ins from asset libraries at placeholder positions. The wall
 colour, the wood floor and the desk legs are for looks and are not measured.*
 
@@ -44,9 +45,9 @@ colour, the wood floor and the desk legs are for looks and are not measured.*
 |---|---|---|
 | M0 | The vendored PAROL6 model loads and is stable | Done |
 | M1 | Eval harness and scripted baseline | Done: 20/20 on the dev seeds, median placement error 0.5 mm |
-| S1 | The desk as a static scene | Done, on placeholder measurements |
+| S1 | The desk as a static scene | Done. Desk size from the product listing, arm position as described, neither tape-measured |
 | S2 | Phone scan to scene | Converter written; only run on a synthetic room so far |
-| S3 | Keep-out in the safety layer | Done, on the placeholder desk; off by default |
+| S3 | Keep-out in the safety layer | Off by default. With the arm where it really sits, one part of its check fails: the keep-out tests the command, and a lagging arm can still touch the desk. Open |
 | P1 | External camera finds its own pose from the board's grid corners | Done in sim: 40/40 dev pictures, error on the board 0.19 mm median, 0.68 mm worst; camera position 1.0 mm median. Tuned on the dev seeds; heldout not run; no real image yet |
 | M2 | Perception from the gripper camera | Not started. Target: about 3 mm position error. Camera geometry and an arm overlay (sim arm drawn over a camera image, scored by overlap) are in place |
 | M3 | Closed loop on perception, held-out seeds | Not started |
@@ -223,7 +224,7 @@ PLAN.md                 milestones, pass criteria and results
 - The board-corner detector has only seen rendered pictures, with an ideal lens. It assumes a1 is a dark square
   and an unmirrored image, and gives no answer from very low angles or when a whole edge line of the grid is
   hidden. PLAN.md lists what a redteam run found.
-- The desk scene is not tape-measured yet (see Status).
+- The desk scene is from a product listing and a description, not a tape measure (see Status).
 
 ## Hardware
 
