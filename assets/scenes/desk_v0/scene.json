@@ -420,12 +420,12 @@
       "type": "asset",
       "asset": "projectsim/stapler",
       "pos": [
-        0.58,
-        0.08,
+        0.38,
+        0.42,
         0.0
       ],
       "yaw": 1.2,
-      "source": "Stand-in from the projectsim library (CC BY 4.0, projectsim by Kaedim). PLACEHOLDER position"
+      "source": "Stand-in from the projectsim library (CC BY 4.0, projectsim by Kaedim). PLACEHOLDER position, moved 2026-12-13 from [0.58, 0.08] to the back of the desk behind the board: with the arm base where Eddie described it, the old spot touched the board's far edge"
     },
     {
       "name": "pencil_case",
