@@ -10,9 +10,6 @@ Policies keep state between calls, so the vectors of one file are one episode an
 
     PYTHONPATH=src .venv/bin/python -m vaucanson.eval.testvectors record --policy scripted --out runs/vectors/scripted.npz
     PYTHONPATH=src .venv/bin/python -m vaucanson.eval.testvectors verify --policy scripted runs/vectors/scripted.npz
-
-The idea of shipping test vectors beside an exported policy, with a runner that refuses to start when they do
-not reproduce, is from Micah Zinnerman's "Sim to real on one desk" talk (December 2026). No code from it.
 """
 
 from __future__ import annotations

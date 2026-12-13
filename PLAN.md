@@ -40,11 +40,7 @@ per-arm calibration tool for the SO-101 appears (contribute to it).
 ## Changes proposed 2026-12-09 (bring-up prep; Eddie accepts or strikes each in review)
 
 Context: the electronics are being built, so nothing can run on the arm yet. These are the things worth having
-ready for the day it moves, and four changes to the plan above. They come from comparing this plan with a
-finished desk-scale sim-to-real build (Micah Zinnerman, "Sim to real on one desk", NVIDIA Robotics Office
-Hours, December 2026: StarAI Viola, Isaac Lab PPO, 35/40 zero-shot and 39/40 after a fine-tune on the real
-arm, against 28/40 for ACT and 22 to 26/40 for SmolVLA on the same task). Those are his reported numbers, not
-checked here. Ideas only; no code from it.
+ready for the day it moves, and four changes to the plan above.
 
 1. The base pose comes from the arm, not from a tape. His first scene passed its checks with the arm base 40
    degrees out (90 by eye, 50 measured), and only the arm's own recorded motion showed it. `configs/room.json`

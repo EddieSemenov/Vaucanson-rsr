@@ -1,5 +1,8 @@
 # hardware/
 
+**Use at your own risk.** None of this code has been executed. The author accepts no responsibility for any
+damage, injury or loss from running it; see "Use at your own risk" in the top-level README.
+
 Code that talks to the real PAROL6. Run by Eddie only. Nothing in `src/` or `tests/` imports it, and
 `tests/test_hardware_boundary.py` fails if that changes.
 

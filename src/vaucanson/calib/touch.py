@@ -19,9 +19,6 @@ the tip offset along the approach axis cannot be told apart from the base height
 against the base pose unless the touches spread over the workspace. The fit reports a standard error per
 parameter and warns about the ones the data does not pin down; fix those with `fix=` or add tilted touches.
 
-The idea of letting the arm measure its own scene is from Micah Zinnerman's "Sim to real on one desk" talk
-(NVIDIA Robotics Office Hours, December 2026), where a base placed by eye was 40 degrees out. No code from it.
-
     PYTHONPATH=src .venv/bin/python -m vaucanson.calib.touch <touch_log.json>
     PYTHONPATH=src .venv/bin/python -m vaucanson.calib.touch --synthetic      # recovery check, PASS or FAIL
 
