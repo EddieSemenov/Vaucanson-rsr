@@ -51,7 +51,7 @@ Corners under a pawn, the gripper or a shadow edge are left out. Sim only; no re
 | M0 | The vendored PAROL6 model loads and is stable | Done |
 | M1 | Eval harness and scripted baseline | Done: 20/20 on the dev seeds, median placement error 0.5 mm |
 | S1 | The desk as a static scene | Done, on placeholder measurements |
-| S2 | Phone scan to scene | Converter written; only run on a synthetic room so far |
+| S2 | Phone scan to scene | Passes on one real scan of the desk (2026-12-13), in colour. Scan scenes stay out of the repository |
 | S3 | Keep-out in the safety layer | Done, on the placeholder desk; off by default |
 | P1 | External camera finds its own pose from the board's grid corners | Done in sim: 40/40 dev pictures, error on the board 0.19 mm median, 0.68 mm worst; camera position 1.0 mm median. Tuned on the dev seeds; heldout not run; no real image yet |
 | M2 | Perception from the gripper camera | Not started. Target: about 3 mm position error. Camera geometry and an arm overlay (sim arm drawn over a camera image, scored by overlap) are in place |
@@ -132,7 +132,8 @@ PYTHONPATH=src .venv/bin/python -m vaucanson.eval.testvectors verify --policy sc
 # The printable pawn, from the same profile the sim uses
 PYTHONPATH=src .venv/bin/python -m vaucanson.sim.pieces --stl assets/tasks/pawn.stl
 
-# S2: turn a phone scan (in metres) into a scene and check it against the tape values
+# S2: turn a phone scan (in metres) into a scene and check it against the tape values.
+# The scene goes to runs/scenes/desk_scan (git-ignored). Add --exclude-radius 0.25 if the arm is in the scan
 PYTHONPATH=src .venv/bin/python -m vaucanson.scene.scan2sim <mesh> --name desk_scan --check
 
 # Arm overlay: how small a joint or camera error shows up as lost overlap; writes runs/overlay/*.png

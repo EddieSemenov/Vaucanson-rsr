@@ -11,15 +11,22 @@ Steps:
   4. fit large vertical surfaces (walls, cabinet sides) as thin boxes
   5. cut out everything else within --clutter-radius of the arm base at or above desk level and decompose it
      into convex hulls with CoACD; the rest of the scan is dropped from collision
-  6. keep a decimated copy of the scan as a visual-only mesh; the collision geoms are hidden in renders
+  6. keep a copy of the scan as a visual-only mesh; the collision geoms are hidden in renders. A GLB export
+     with one colour image keeps its colour (the mesh is then written whole, as an OBJ with its image);
+     anything else is decimated and shown grey
+
+Scenes are written to runs/scenes/<name>, which git ignores: a scan is a picture of someone's room and does not
+belong in the repository. Scenes there load by name like the ones under assets/scenes/.
 
 The tape values in configs/room.json are used to recognise the desk (its rough height and size) and to place the
 arm base; the fitted values are then reported against them. --check applies the S2 pass criteria and the S1
 checks to the result.
 
 Scan without the arm on the desk, or pass --exclude-radius: an arm in the scan would be turned into obstacles.
+With --exclude-radius the scanned arm is left out of the visual mesh too (everything above the desk surface
+inside that radius), so the sim arm does not stand in a copy of itself.
 
-Metres and radians. Needs trimesh and coacd.
+Metres and radians. Needs trimesh and coacd; OpenCV to decode the colour image.
 """
 
 from __future__ import annotations
@@ -27,6 +34,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import struct
 import sys
 from collections import deque
 from dataclasses import dataclass
@@ -35,7 +43,7 @@ from pathlib import Path
 import numpy as np
 
 from vaucanson.sim.model import REPO
-from vaucanson.sim.scene import ROOM_FILE, SCENES
+from vaucanson.sim.scene import LOCAL_SCENES, ROOM_FILE
 
 MIN_EXTENT, MAX_EXTENT = 0.5, 30.0  # m; a desk scan outside this range is not in metres
 N_SAMPLES = 300_000
@@ -240,6 +248,44 @@ def cluster_decimate(v: np.ndarray, f: np.ndarray, max_faces: int) -> tuple[np.n
         size *= 1.5
 
 
+def glb_colour_image(path: str | Path) -> bytes | None:
+    """The encoded base-colour image (JPEG or PNG bytes) of a GLB whose whole mesh uses one material, else None.
+
+    Read straight from the file: trimesh needs Pillow to do it, and Pillow is not a dependency here.
+    """
+    path = Path(path)
+    if path.suffix.lower() != ".glb":
+        return None
+    raw = path.read_bytes()
+    if len(raw) < 20 or raw[:4] != b"glTF":
+        return None
+    n = struct.unpack_from("<I", raw, 12)[0]
+    doc = json.loads(raw[20:20 + n])
+    start = 20 + n + 8  # the binary chunk follows the JSON chunk and its own 8-byte header
+    try:
+        used = {prim["material"] for mesh in doc["meshes"] for prim in mesh["primitives"]}
+        if len(used) != 1:
+            return None
+        tex = doc["materials"][used.pop()]["pbrMetallicRoughness"]["baseColorTexture"]["index"]
+        view = doc["bufferViews"][doc["images"][doc["textures"][tex]["source"]]["bufferView"]]
+    except (KeyError, IndexError, TypeError):
+        return None
+    if view.get("buffer", 0) != 0:
+        return None
+    offset = start + view.get("byteOffset", 0)
+    return raw[offset:offset + view["byteLength"]]
+
+
+def write_obj(path: Path, v: np.ndarray, uv: np.ndarray, f: np.ndarray) -> None:
+    """A triangle mesh with one texture coordinate per vertex."""
+    idx = f + 1
+    with open(path, "w") as out:
+        np.savetxt(out, v, fmt="v %.5f %.5f %.5f")
+        np.savetxt(out, uv, fmt="vt %.6f %.6f")
+        np.savetxt(out, np.column_stack([idx[:, 0], idx[:, 0], idx[:, 1], idx[:, 1], idx[:, 2], idx[:, 2]]),
+                   fmt="f %d/%d %d/%d %d/%d")
+
+
 def hull_volume(v: np.ndarray, f: np.ndarray) -> float:
     a, b, c = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]
     return abs(float(np.einsum("ij,ij->i", a, np.cross(b, c)).sum())) / 6
@@ -291,6 +337,10 @@ def convert(mesh_path: str | Path, out_dir: str | Path, *, room: dict | None = N
 
     mesh = trimesh.load(str(mesh_path), force="mesh", process=False)
     v, f = np.asarray(mesh.vertices, dtype=np.float64), np.asarray(mesh.faces, dtype=np.int64)
+    uv = getattr(mesh.visual, "uv", None)
+    image = glb_colour_image(mesh_path)
+    if uv is None or len(uv) != len(v):
+        image = None
     if len(f) < 100:
         raise ScanError(f"{mesh_path}: only {len(f)} faces")
     extent = float(np.ptp(v, axis=0).max())
@@ -421,7 +471,7 @@ def convert(mesh_path: str | Path, out_dir: str | Path, *, room: dict | None = N
         keep &= np.abs(cen[:, :2] @ m - d) > 2 * WALL_TOL
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    for old in list(out_dir.glob("hull_*.stl")) + list(out_dir.glob("visual.stl")):
+    for old in list(out_dir.glob("hull_*.stl")) + list(out_dir.glob("visual.*")):
         old.unlink()
     hulls = []
     if keep.sum() >= 4:
@@ -442,15 +492,33 @@ def convert(mesh_path: str | Path, out_dir: str | Path, *, room: dict | None = N
             geoms.append({"name": name, "type": "mesh", "file": f"{name}.stl",
                           "source": "CoACD hull of scan clutter near the arm base"})
 
-    # 6. visual copy; collision geoms stay hidden behind it
+    # 6. visual copy; collision geoms stay hidden behind it. The scanned arm is cut out of it as well
     near = np.linalg.norm(cen[:, :2] - [length / 2, width / 2], axis=1) < VISUAL_RADIUS
-    used, inv = np.unique(f[near], return_inverse=True)
-    vv, vf = cluster_decimate(v[used], inv.reshape(-1, 3), VISUAL_MAX_FACES)
-    trimesh.Trimesh(vv, vf, process=False).export(str(out_dir / "visual.stl"))
+    scanned_arm = (dist < exclude_radius) & (cen[:, 2] > SURFACE_BAND) & (cen[:, 2] < CLUTTER_ABOVE)
+    for m, d in walls:
+        scanned_arm &= np.abs(cen[:, :2] @ m - d) > 2 * WALL_TOL
+    used, inv = np.unique(f[near & ~scanned_arm], return_inverse=True)
+    vf = inv.reshape(-1, 3)
     for g in geoms:
         g["visible"] = False
-    geoms.append({"name": "scan_visual", "type": "mesh", "file": "visual.stl", "collide": False,
-                  "rgba": [0.7, 0.7, 0.7, 1.0], "source": "decimated scan, for rendering only"})
+    picture = None
+    if image is not None:
+        import cv2
+
+        picture = cv2.imdecode(np.frombuffer(image, dtype=np.uint8), cv2.IMREAD_COLOR)
+    if picture is not None:  # whole mesh: merging vertices would break the texture coordinates
+        write_obj(out_dir / "visual.obj", v[used], np.asarray(uv, dtype=np.float64)[used], vf)
+        cv2.imwrite(str(out_dir / "visual.png"), picture)
+        geoms.append({"name": "scan_visual", "type": "mesh", "file": "visual.obj", "texture": "visual.png",
+                      "collide": False, "rgba": [1.0, 1.0, 1.0, 1.0],
+                      "source": "the scan with its colour image, for rendering only"})
+    else:
+        if image is not None:
+            log("note: the scan's colour image could not be decoded; the scene is grey")
+        vv, vf = cluster_decimate(v[used], vf, VISUAL_MAX_FACES)
+        trimesh.Trimesh(vv, vf, process=False).export(str(out_dir / "visual.stl"))
+        geoms.append({"name": "scan_visual", "type": "mesh", "file": "visual.stl", "collide": False,
+                      "rgba": [0.7, 0.7, 0.7, 1.0], "source": "decimated scan, for rendering only"})
 
     fit = Fit(desk_width=length, desk_depth=width, desk_height=height, wall_yaw_deg=wall_yaw, wall_gap=wall_gap,
               up_axis=up_name, walls=len(walls), hulls=len(hulls), collision_geoms=len(geoms) - 1,
@@ -485,17 +553,18 @@ def compare_with_tape(fit: Fit, room: dict) -> list[str]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("mesh", help="scan export in metres (OBJ, PLY, STL or GLB)")
-    ap.add_argument("--name", default="desk_scan", help="scene name under assets/scenes/")
+    ap.add_argument("--name", default="desk_scan", help="scene name; written to runs/scenes/<name>")
     ap.add_argument("--up", default="auto", choices=["auto", "y", "-y", "z", "-z"])
     ap.add_argument("--clutter-radius", type=float, default=CLUTTER_RADIUS)
     ap.add_argument("--exclude-radius", type=float, default=0.0,
-                    help="ignore scan geometry this close to the arm base (use if the arm is in the scan)")
+                    help="ignore scan geometry this close to the arm base, in collision and in the visual "
+                         "mesh (use if the arm is in the scan)")
     ap.add_argument("--check", action="store_true", help="apply the S2 pass criteria and the S1 checks")
     ap.add_argument("--no-baseline", action="store_true", help="with --check: skip the eval runs")
     args = ap.parse_args()
 
     room = json.loads(ROOM_FILE.read_text())
-    out_dir = SCENES / args.name
+    out_dir = LOCAL_SCENES / args.name
     try:
         fit = convert(args.mesh, out_dir, room=room, up=args.up, clutter_radius=args.clutter_radius,
                       exclude_radius=args.exclude_radius)

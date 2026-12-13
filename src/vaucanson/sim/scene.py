@@ -7,7 +7,11 @@ touched.
 
 Metres and radians. Sizes follow MuJoCo: box = half-extents, cylinder = [radius, half-height]. A mesh geom
 names an STL or OBJ file in the scene directory, already in room-frame coordinates; MuJoCo collides with its
-convex hull, so collision meshes should be convex pieces (scene/scan2sim.py writes them that way).
+convex hull, so collision meshes should be convex pieces (scene/scan2sim.py writes them that way). A mesh geom
+may add "texture": "<file>.png", a colour image in the scene directory for an OBJ that has texture coordinates.
+
+A scene name is looked up under assets/scenes/ first, then under runs/scenes/, which git ignores: scans of a
+real room are written there and never committed.
 
 A top-level "floor": {"texture": "<file>.png", "tile": <metres one copy covers>} gives the floor that look.
 
@@ -30,6 +34,7 @@ import numpy as np
 from vaucanson.sim.model import REPO
 
 SCENES = REPO / "assets" / "scenes"
+LOCAL_SCENES = REPO / "runs" / "scenes"  # git-ignored: scenes made from scans of a real room
 LIBRARY = REPO / "assets" / "library"  # converted objects from asset libraries (see scene/library.py)
 ROOM_FILE = REPO / "configs" / "room.json"
 PREFIX = "env_"
@@ -70,6 +75,7 @@ class SceneGeom:
     collide: bool = True
     visible: bool = True
     file: str | None = None  # mesh geoms only: absolute path of the mesh file
+    texture: str | None = None  # mesh geoms only: absolute path of a PNG colour image for the mesh
 
 
 @dataclass(frozen=True)
@@ -83,9 +89,13 @@ class Scene:
 
 
 def scene_dir(scene: str | Path) -> Path:
-    """A scene name (a directory under assets/scenes/) or a path to a scene directory."""
+    """A path to a scene directory, or a scene name: a directory under assets/scenes/, else runs/scenes/."""
     p = Path(scene)
-    return p if p.is_dir() else SCENES / str(scene)
+    if p.is_dir():
+        return p
+    if not (SCENES / str(scene)).is_dir() and (LOCAL_SCENES / str(scene)).is_dir():
+        return LOCAL_SCENES / str(scene)
+    return SCENES / str(scene)
 
 
 def load_base_pose(room_file: Path = ROOM_FILE) -> BasePose:
@@ -141,12 +151,17 @@ def load_scene(scene: str | Path) -> Scene:
             continue
         if g.get("type") not in _TYPES:
             raise SceneError(f"{where}: type must be one of {sorted(_TYPES)}, got {g.get('type')!r}")
-        file = None
+        file = texture = None
         if g["type"] == "mesh":
             file = g.get("file")
             if not isinstance(file, str) or not (path.parent / file).is_file():
                 raise SceneError(f"{where}: mesh file {file!r} not found in {path.parent}")
             file = str((path.parent / file).resolve())
+            if "texture" in g:
+                texture = path.parent / str(g["texture"])
+                if not texture.is_file() or texture.suffix.lower() != ".png":
+                    raise SceneError(f"{where}: texture {g['texture']!r} must be a PNG in the scene directory")
+                texture = str(texture.resolve())
             size = ()
             pos = _numbers(g, "pos", 3, where) if "pos" in g else (0.0, 0.0, 0.0)
         else:
@@ -158,7 +173,7 @@ def load_scene(scene: str | Path) -> Scene:
             raise SceneError(f"{where}: a size or position exceeds {MAX_EXTENT} m; is the scene in metres?")
         rgba = _numbers(g, "rgba", 4, where) if "rgba" in g else SceneGeom.rgba
         geoms.append(SceneGeom(name, g["type"], size, pos, float(g.get("yaw", 0.0)), rgba,
-                               bool(g.get("collide", True)), bool(g.get("visible", True)), file))
+                               bool(g.get("collide", True)), bool(g.get("visible", True)), file, texture))
     if not geoms:
         raise SceneError(f"{path}: no geoms")
     floor_z = raw.get("floor_z")
@@ -196,7 +211,14 @@ def add_scene(spec: mujoco.MjSpec, scene: str | Path, base_pose: BasePose | None
             mesh = spec.add_mesh(name=PREFIX + g.name, file=g.file)
             if not g.collide:  # an open scan surface has no volume to take inertia from
                 mesh.inertia = mujoco.mjtMeshInertia.mjMESH_INERTIA_SHELL
-            spec.worldbody.add_geom(meshname=PREFIX + g.name, **common)
+            geom = spec.worldbody.add_geom(meshname=PREFIX + g.name, **common)
+            if g.texture is not None:
+                spec.add_texture(name=PREFIX + g.name, type=mujoco.mjtTexture.mjTEXTURE_2D, file=g.texture)
+                mat = spec.add_material(name=PREFIX + g.name)
+                textures = [""] * len(mat.textures)
+                textures[mujoco.mjtTextureRole.mjTEXROLE_RGB] = PREFIX + g.name
+                mat.textures = textures
+                geom.material = PREFIX + g.name
         else:
             spec.worldbody.add_geom(size=[*g.size, 0.0, 0.0][:3], **common)
         names.append(PREFIX + g.name)

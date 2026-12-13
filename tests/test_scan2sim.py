@@ -129,3 +129,70 @@ def test_tape_comparison_flags_a_wrong_height():
     crooked = copy.copy(fit)
     crooked.desk_height, crooked.wall_yaw_deg = 0.752, 3.0
     assert any("desk edge" in p for p in scan2sim.compare_with_tape(crooked, ROOM))
+
+
+def test_exclude_radius_takes_the_scanned_arm_out_of_collision_and_out_of_the_picture(tmp_path):
+    v, f = synthetic_room()
+    trimesh.Trimesh(v, f, process=False).export(str(tmp_path / "room.ply"))
+    out = tmp_path / "scene"
+    fit = scan2sim.convert(tmp_path / "room.ply", out, room=ROOM, exclude_radius=0.25, log=lambda *_: None)
+    sc = scene.load_scene(out)  # the near box stands in for the arm: 0.18 m from the base
+    hulls = [np.asarray(trimesh.load(g.file, process=False).vertices) for g in sc.geoms if g.name.startswith("hull_")]
+    assert fit.hulls == len(hulls)
+    assert not any(np.any(np.all(np.abs(h - NEAR_BOX) < 0.07, axis=1)) for h in hulls)
+    seen = np.asarray(trimesh.load(str(out / "visual.stl"), process=False).vertices)
+    above = seen[seen[:, 2] > 0.03]  # faces touching the desk surface stay, with the desk
+    assert not np.any(np.all(np.abs(above - NEAR_BOX) < 0.06, axis=1))
+    assert np.any(np.all(np.abs(above - FAR_BOX) < 0.06, axis=1))  # the rest of the desk is still shown
+    assert np.any(np.linalg.norm(seen[:, :2] - [0.15, 0.25], axis=1) < 0.1)  # and the desk top under the arm
+
+
+def glb_with_image(image: bytes, materials=(0,)) -> bytes:
+    """The smallest GLB that says 'this mesh is coloured by that image'. No geometry: only the tables."""
+    doc = json.dumps({
+        "asset": {"version": "2.0"},
+        "meshes": [{"primitives": [{"material": m, "attributes": {}} for m in materials]}],
+        "materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}, {}],
+        "textures": [{"source": 0}], "images": [{"bufferView": 0, "mimeType": "image/png"}],
+        "bufferViews": [{"buffer": 0, "byteOffset": 4, "byteLength": len(image)}], "buffers": [{}],
+    }).encode()
+    doc += b" " * (-len(doc) % 4)
+    blob = b"\0\0\0\0" + image
+    return (b"glTF" + (2).to_bytes(4, "little") + (28 + len(doc) + len(blob)).to_bytes(4, "little")
+            + len(doc).to_bytes(4, "little") + b"JSON" + doc + len(blob).to_bytes(4, "little") + b"BIN\0" + blob)
+
+
+def test_colour_image_is_read_from_a_glb_with_one_material(tmp_path):
+    image = b"\x89PNG not really, only bytes to find again"
+    (tmp_path / "one.glb").write_bytes(glb_with_image(image))
+    assert scan2sim.glb_colour_image(tmp_path / "one.glb") == image
+    (tmp_path / "two.glb").write_bytes(glb_with_image(image, materials=(0, 1)))
+    assert scan2sim.glb_colour_image(tmp_path / "two.glb") is None
+    (tmp_path / "room.ply").write_bytes(b"ply")
+    assert scan2sim.glb_colour_image(tmp_path / "room.ply") is None
+
+
+def test_textured_mesh_geom_gets_a_material(tmp_path):
+    cv2 = pytest.importorskip("cv2")
+    v = np.array([[0, 0, 0], [0.2, 0, 0], [0.2, 0.2, 0.01], [0, 0.2, 0]], dtype=np.float64)
+    scan2sim.write_obj(tmp_path / "visual.obj", v, v[:, :2] * 5, np.array([[0, 1, 2], [0, 2, 3]]))
+    cv2.imwrite(str(tmp_path / "visual.png"), np.full((8, 8, 3), 200, dtype=np.uint8))
+    geom = {"name": "scan_visual", "type": "mesh", "file": "visual.obj", "texture": "visual.png", "collide": False}
+    (tmp_path / "scene.json").write_text(json.dumps({"geoms": [geom]}))
+    spec = load_spec()
+    scene.add_scene(spec, tmp_path, scene.BasePose(0.15, 0.25))
+    m = spec.compile()
+    assert m.geom("env_scan_visual").matid[0] == m.material("env_scan_visual").id
+    (tmp_path / "scene.json").write_text(json.dumps({"geoms": [{**geom, "texture": "missing.png"}]}))
+    with pytest.raises(scene.SceneError, match="texture"):
+        scene.load_scene(tmp_path)
+
+
+def test_a_scene_name_falls_back_to_the_git_ignored_folder(tmp_path, monkeypatch):
+    monkeypatch.setattr(scene, "SCENES", tmp_path / "tracked")
+    monkeypatch.setattr(scene, "LOCAL_SCENES", tmp_path / "local")
+    (tmp_path / "local" / "desk_scan").mkdir(parents=True)
+    (tmp_path / "tracked" / "desk_v0").mkdir(parents=True)
+    assert scene.scene_dir("desk_scan") == tmp_path / "local" / "desk_scan"
+    assert scene.scene_dir("desk_v0") == tmp_path / "tracked" / "desk_v0"
+    assert scene.scene_dir("nothing") == tmp_path / "tracked" / "nothing"
