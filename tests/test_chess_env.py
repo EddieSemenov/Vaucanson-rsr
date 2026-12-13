@@ -28,9 +28,12 @@ def test_square_names_round_trip():
     for f in range(chess.N_SQUARES):
         for r in range(chess.N_SQUARES):
             assert chess.parse_square(chess.square_name(f, r)) == (f, r)
-    assert np.allclose(chess.square_centre(0, 0, np.zeros(2), 0.0), [-0.07, -0.07])
-    with pytest.raises(ValueError):
-        chess.parse_square("h9")
+    half = (chess.N_SQUARES - 1) / 2 * chess.SQUARE
+    assert np.allclose(chess.square_centre(0, 0, np.zeros(2), 0.0), [-half, -half])
+    assert chess.square_name(chess.N_SQUARES - 1, chess.N_SQUARES - 1) == "h8"  # a full chess board
+    for bad in ("h9", "i1", "a0"):
+        with pytest.raises(ValueError):
+            chess.parse_square(bad)
 
 
 def test_parse_instruction():

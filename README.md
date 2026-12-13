@@ -38,6 +38,12 @@ draft of the bring-up scripts, written without the arm and never executed.
 rocket and the loose items on the desk are stand-ins from asset libraries at placeholder positions. The wall
 colour, the wood floor and the desk legs are for looks and are not measured.*
 
+![An external camera's view of the chess board with the arm above it; the detected grid corners are marked and labelled](docs/images/board_corners.png)
+
+*An external camera working out where it is from the board alone (`check_board_pose`, dev seed 3). Red dots are
+the grid corners it found, with their rank and file; yellow rings are where the solved camera pose puts all 49.
+Corners under a pawn, the gripper or a shadow edge are left out. Sim only; no real image yet.*
+
 ## Status
 
 | Milestone | What it is | State |
@@ -50,9 +56,9 @@ colour, the wood floor and the desk legs are for looks and are not measured.*
 | P1 | External camera finds its own pose from the board's grid corners | Done in sim: 40/40 dev pictures, error on the board 0.19 mm median, 0.68 mm worst; camera position 1.0 mm median. Tuned on the dev seeds; heldout not run; no real image yet |
 | M2 | Perception from the gripper camera | Not started. Target: about 3 mm position error. Camera geometry and an arm overlay (sim arm drawn over a camera image, scored by overlap) are in place |
 | M3 | Closed loop on perception, held-out seeds | Not started |
-| M4 | Hardware trials | Not started. Bring-up scripts and a trial runner drafted in `hardware/`, never executed. The loop the runner uses (`eval/live.py`) is tested in sim. A no-perception baseline (`scripted-blind`) scores 18/20 on the dev seeds. Run by Eddie only |
+| M4 | Hardware trials | Not started. Bring-up scripts and a trial runner drafted in `hardware/`, never executed. The loop the runner uses (`eval/live.py`) is tested in sim. A no-perception baseline (`scripted-blind`) scores 14/20 on the dev seeds. Run by Eddie only |
 | C1 | Calibration from touch points: base pose, tip offset, joint offsets | Solver done on generated data (tip predicted to 0.4 mm median from 12 touches with 0.5 mm noise). No real log yet |
-| A1 | The arm's own errors in sim: joint offsets, backlash, rounded readings, delay | Done on guessed numbers. Baseline holds 20/20 up to 1 degree of hidden joint offset, 10/20 at 2 degrees |
+| A1 | The arm's own errors in sim: joint offsets, backlash, rounded readings, delay | Done on guessed numbers. Baseline holds 20/20 up to 0.5 degrees of hidden joint offset, 18/20 at 1 degree, 8/20 at 2 degrees |
 | M5 | Learned (VLA) policies side by side | Not started |
 | S4, S5 | Camera realism, real-to-sim camera check | Waiting on M2 and on a real photo |
 | R1 | RAX agent exploration in sim, in a separate repository | Backend done (`parol6_sim` in EddieSemenov/rax); first agent session next |

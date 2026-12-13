@@ -40,7 +40,7 @@ LINE_SPEED = 0.08  # m/s, vertical moves near the board
 CARRY_SCALE = 0.5  # fraction of the joint speed and acceleration limits used while holding a pawn
 DETOUR_RISE = (0.08, 0.16)  # m; extra TCP heights tried when a transit move would breach the keep-out
 
-_SQUARES = re.compile(r"\bfrom\s+([a-f][1-6])\s+to\s+([a-f][1-6])\b", re.IGNORECASE)
+_SQUARES = re.compile(r"\bfrom\s+([a-h][1-8])\s+to\s+([a-h][1-8])\b", re.IGNORECASE)
 
 Segment = list[tuple[np.ndarray, float]]  # (absolute joint target, gripper)
 

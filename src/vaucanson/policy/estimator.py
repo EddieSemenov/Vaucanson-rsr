@@ -16,7 +16,7 @@ import numpy as np
 from vaucanson.sim.chess import BOARD_CENTRE, parse_square, square_centre
 from vaucanson.sim.env import Observation
 
-_FROM_SQUARE = re.compile(r"\bfrom\s+([a-f][1-6])\b", re.IGNORECASE)
+_FROM_SQUARE = re.compile(r"\bfrom\s+([a-h][1-8])\b", re.IGNORECASE)
 
 
 @dataclass

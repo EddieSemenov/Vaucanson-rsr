@@ -1,15 +1,15 @@
 """Find the board's grid corners in a camera image, and the camera's pose from them.
 
-The board is its own calibration target (PLAN.md, 2026-12-13): the 25 points where four squares meet are found
+The board is its own calibration target (PLAN.md, 2026-12-13): the 49 points where four squares meet are found
 in the image, matched to their places on the board, and the camera pose follows from OpenCV's solvePnP. No
 printed markers.
 
-Board frame: origin at the board's centre on the table, x along the ranks (rank 1 to rank 6), y along the
-files (a to f), z up. This is the frame of the board body in sim/chess.py. The inner corner (r, f), r and f in
-1..5, is where ranks r and r+1 meet files f and f+1 (counting from 1), on the top face of the squares.
+Board frame: origin at the board's centre on the table, x along the ranks (rank 1 to rank 8), y along the
+files (a to h), z up. This is the frame of the board body in sim/chess.py. The inner corner (r, f), r and f in
+1..7, is where ranks r and r+1 meet files f and f+1 (counting from 1), on the top face of the squares.
 
 The detector does not need every corner: pawns and the arm hide some. It does need at least one visible corner
-on each of the four outer lines of the 5x5 grid, or it cannot tell where the grid starts, and reports nothing.
+on each of the four outer lines of the 7x7 grid, or it cannot tell where the grid starts, and reports nothing.
 
 The half-turn: a board turned 180 degrees looks the same, so the image alone gives two camera poses, one on
 each side of the board. `camera_pose` takes a rough idea of where the camera is and returns the nearer one.
@@ -32,7 +32,7 @@ import numpy as np
 from vaucanson.perception.geometry import Pinhole, cv_to_world, project
 from vaucanson.sim.chess import BOARD_THICKNESS, N_SQUARES, SQUARE
 
-N_LINES = N_SQUARES - 1                 # inner grid lines each way: 5
+N_LINES = N_SQUARES - 1                 # inner grid lines each way: 7
 SQUARE_TOP = BOARD_THICKNESS + 0.0004   # top face of the square geoms above the board frame's origin
 
 # Detector settings. Pixels unless noted.
@@ -59,7 +59,7 @@ def corner_points(grid: np.ndarray) -> np.ndarray:
 
 
 def all_corners() -> tuple[np.ndarray, np.ndarray]:
-    """Every inner corner: grid labels (25, 2) and board-frame positions (25, 3)."""
+    """Every inner corner: grid labels (N, 2) and board-frame positions (N, 3), N = 49."""
     k = np.arange(1, N_SQUARES)
     grid = np.stack(np.meshgrid(k, k, indexing="ij"), axis=-1).reshape(-1, 2)
     return grid, corner_points(grid)
@@ -271,7 +271,7 @@ def detect_corners(image: np.ndarray) -> Corners | None:
     if len(uv) < MIN_CORNERS:
         return None
 
-    # The 5x5 grid within the lattice: the window that holds the most points (a weak corner on the board's
+    # The board's grid (7x7 lines) within the lattice: the window that holds the most points (a weak corner on the board's
     # outer edge sometimes survives, one line out). If a whole outer line of the grid is hidden, the window
     # cannot be placed and nothing is reported.
     for axis in (0, 1):

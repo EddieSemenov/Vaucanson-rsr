@@ -90,6 +90,8 @@ runs/                 results, checkpoints, datasets (git-ignored)
   that way: anything added to `hardware/` cannot be tested here.
 - A policy that will run on the arm is built by `eval/run.py:make_policy` with the same arguments for recording
   test vectors, verifying them and the live run.
+- The board is 8x8 with 21 mm squares (168 mm across), files a..h and ranks 1..8, a1 dark and nearest the arm on
+  its left. Size and square count are two constants in `sim/chess.py`; nothing else may hard-code them.
 - Pieces are defined once, as a profile in `sim/pieces.py`. The sim's collision shape, its visual mesh and the
   printable STL all come from it; `tests/test_pieces.py` fails if the committed STL is not the generated one.
   The body origin of a piece is at mid-height whatever its shape.
@@ -97,7 +99,7 @@ runs/                 results, checkpoints, datasets (git-ignored)
 - World frame: z up, origin at the arm base. Quaternions in MuJoCo order (w, x, y, z).
 - Camera: `msg_camera` on `msg_gripper_link`, 1280x720, 51.5 degrees vertical FOV. Uncalibrated against the
   real camera. Images are HxWx3 uint8 RGB.
-- External cameras find their own pose from the board's 25 inner grid corners (`perception/board.py`), in the
+- External cameras find their own pose from the board's 49 inner grid corners (`perception/board.py`), in the
   board frame: origin at the board's centre on the table, x along the ranks, y along the files, z up. The
   half-turn is settled by a rough camera position. When it cannot answer safely it returns None, never a guess.
 - Pose error is reported in millimetres and degrees for reading. Stored values stay in metres and radians.
