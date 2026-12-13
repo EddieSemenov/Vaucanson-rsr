@@ -83,14 +83,14 @@ that sets real trials beside sim runs.
 
 *The real desk in sim: an iPad LiDAR scan (Scaniverse) turned into a scene by `scan2sim`. The white arm and
 the board are simulated; everything else is the scan. The scanned arm is cut out and the sim arm stands in its
-place. The blue tiles are the simulator's floor, showing wherever the scan has no surface. The dark shape on
-the right is a monitor that stood close to the iPad. Same viewpoint as the `desk_v0` picture above.*
+place. The brown patches on the desk top are the flat fill under gaps in the scan. Seen from the front, a
+little closer than the `desk_v0` picture above.*
 
-![The same scene with the bag and loose items gone from the desk top](docs/images/desk_clear_overview.jpg)
+![The same scene with the bag, boxes and loose items gone from the desk top](docs/images/desk_clear_overview.jpg)
 
 *The same scan with `--clear-desk`: what stood on the desk top is removed from collision and from the picture,
 and the gaps are filled with a flat desk colour. The cutting mat stays because it lies flat. The wall behind
-the removed bag was never scanned, so the sim floor shows through there. Both scenes pass the S2 and S1 checks,
+the removed pile was never scanned, so the simulator's blue floor shows through there. Both scenes pass the S2 and S1 checks,
 20/20 on the dev seeds.*
 
 ## Status
