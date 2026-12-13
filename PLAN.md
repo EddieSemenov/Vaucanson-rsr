@@ -558,10 +558,17 @@ real scan of the desk.
   0.75 is a listing figure, not tape); wall 0.1 degrees off the desk edge, 16 mm behind it. 25 clutter hulls,
   27 collision geoms. S2 PASS and S1 PASS (clearance 45 mm, scripted 20/20 on dev with and without the scene).
   Without `--exclude-radius` the scanned arm became obstacles around the sim arm and both checks failed.
-- Added the same day: the scan's colour (a GLB with one colour image is written whole as an OBJ with its
-  image; other formats stay grey and decimated); `--exclude-radius` also cuts the scanned arm out of the visual
+- Added the same day: the scan's colour (a GLB is written whole, one OBJ and one image per colour image
+  in the file; other formats stay grey and decimated); `--exclude-radius` also cuts the scanned arm out of the visual
   mesh; scan scenes are written to `runs/scenes/<name>` (git-ignored) and load by name from there. Eddie,
   2026-12-13: the real scan is used, never committed. That covers the scene and pictures rendered from it.
+- Second app, same day: Polycam, GLB export (three parts, three colour images; the converter now writes one
+  visual mesh per image). Same options. Desk top 0.956 x 0.451 m, height 0.758 m (8 mm off), wall 0.6 degrees
+  off and 25 mm behind, 19 hulls, 24 collision geoms. S2's tape comparison passes, but the S1 load check fails:
+  the desk top is 44 and 49 mm smaller than room.json. Not investigated: it may be the rectangle fit on a top
+  partly hidden by clutter, or the scan's scale. Scaniverse is 8 and 22 mm small on the same desk. Height is
+  9 mm low in one app and 8 mm high in the other, so a tape measurement is needed to rank them on height. The
+  Polycam picture is cleaner. Scaniverse is the scene in use (`desk_scan`); Polycam is `desk_scan_polycam`.
 - Still open on the real scan: the hole in the scanned desk top under the arm base is not filled; clutter is
   not removed (step 3 of the Next list); S3 has not been run against the scanned scene; one scan, one app.
 

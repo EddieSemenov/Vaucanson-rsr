@@ -147,11 +147,13 @@ def test_exclude_radius_takes_the_scanned_arm_out_of_collision_and_out_of_the_pi
     assert np.any(np.linalg.norm(seen[:, :2] - [0.15, 0.25], axis=1) < 0.1)  # and the desk top under the arm
 
 
-def glb_with_image(image: bytes, materials=(0,)) -> bytes:
-    """The smallest GLB that says 'this mesh is coloured by that image'. No geometry: only the tables."""
+def glb_with_image(image: bytes) -> bytes:
+    """The smallest GLB that says 'part one is coloured by that image, part two by nothing'. No geometry."""
     doc = json.dumps({
         "asset": {"version": "2.0"},
-        "meshes": [{"primitives": [{"material": m, "attributes": {}} for m in materials]}],
+        "meshes": [{"primitives": [{"material": 0, "attributes": {"POSITION": 0}}]},
+                   {"primitives": [{"material": 1, "attributes": {"POSITION": 1}}]}],
+        "accessors": [{"count": 30}, {"count": 12}],
         "materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}, {}],
         "textures": [{"source": 0}], "images": [{"bufferView": 0, "mimeType": "image/png"}],
         "bufferViews": [{"buffer": 0, "byteOffset": 4, "byteLength": len(image)}], "buffers": [{}],
@@ -162,14 +164,12 @@ def glb_with_image(image: bytes, materials=(0,)) -> bytes:
             + len(doc).to_bytes(4, "little") + b"JSON" + doc + len(blob).to_bytes(4, "little") + b"BIN\0" + blob)
 
 
-def test_colour_image_is_read_from_a_glb_with_one_material(tmp_path):
+def test_colour_images_are_read_from_a_glb_part_by_part(tmp_path):
     image = b"\x89PNG not really, only bytes to find again"
-    (tmp_path / "one.glb").write_bytes(glb_with_image(image))
-    assert scan2sim.glb_colour_image(tmp_path / "one.glb") == image
-    (tmp_path / "two.glb").write_bytes(glb_with_image(image, materials=(0, 1)))
-    assert scan2sim.glb_colour_image(tmp_path / "two.glb") is None
+    (tmp_path / "scan.glb").write_bytes(glb_with_image(image))
+    assert scan2sim.glb_colour_images(tmp_path / "scan.glb") == [(30, image), (12, None)]
     (tmp_path / "room.ply").write_bytes(b"ply")
-    assert scan2sim.glb_colour_image(tmp_path / "room.ply") is None
+    assert scan2sim.glb_colour_images(tmp_path / "room.ply") is None
 
 
 def test_textured_mesh_geom_gets_a_material(tmp_path):
