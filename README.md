@@ -45,7 +45,8 @@ colour, the wood floor and the desk legs are for looks and are not measured.*
 | S1 | The desk as a static scene | Done, on placeholder measurements |
 | S2 | Phone scan to scene | Converter written; only run on a synthetic room so far |
 | S3 | Keep-out in the safety layer | Done, on the placeholder desk; off by default |
-| M2 | Perception from the gripper camera | Not started. Target: about 3 mm position error |
+| P1 | External camera finds its own pose from the board's grid corners | Done in sim: 40/40 dev pictures, error on the board 0.19 mm median, 0.68 mm worst; camera position 1.0 mm median. Tuned on the dev seeds; heldout not run; no real image yet |
+| M2 | Perception from the gripper camera | Not started. Target: about 3 mm position error. Camera geometry and an arm overlay (sim arm drawn over a camera image, scored by overlap) are in place |
 | M3 | Closed loop on perception, held-out seeds | Not started |
 | M4 | Hardware trials | Not started. Bring-up scripts and a trial runner drafted in `hardware/`, never executed. The loop the runner uses (`eval/live.py`) is tested in sim. A no-perception baseline (`scripted-blind`) scores 18/20 on the dev seeds. Run by Eddie only |
 | C1 | Calibration from touch points: base pose, tip offset, joint offsets | Solver done on generated data (tip predicted to 0.4 mm median from 12 touches with 0.5 mm noise). No real log yet |
@@ -125,6 +126,15 @@ PYTHONPATH=src .venv/bin/python -m vaucanson.sim.pieces --stl assets/tasks/pawn.
 
 # S2: turn a phone scan (in metres) into a scene and check it against the tape values
 PYTHONPATH=src .venv/bin/python -m vaucanson.scene.scan2sim <mesh> --name desk_scan --check
+
+# Arm overlay: how small a joint or camera error shows up as lost overlap; writes runs/overlay/*.png
+MUJOCO_GL=egl PYTHONPATH=src .venv/bin/python -m vaucanson.perception.check_overlay
+
+# P1: external cameras find their pose from the board's corners; writes annotated pictures to runs/board_pose/
+MUJOCO_GL=egl PYTHONPATH=src .venv/bin/python -m vaucanson.perception.check_board_pose
+
+# Compare two eval result files on matched seeds, with an interval; refuses runs whose configs differ
+PYTHONPATH=src .venv/bin/python -m vaucanson.eval.compare <a.json> <b.json>
 ```
 
 Each check prints `PASS` or `FAIL` per part and exits non-zero on failure. Results go to `runs/`, which is not
@@ -171,6 +181,13 @@ src/vaucanson/
     run.py              command line for the runner
     testvectors.py      record a policy's inputs and outputs; verify a loaded policy reproduces them
     live.py             one episode against a live arm: verify vectors, keep time, stop on trouble, log
+    stats.py, compare.py  paired difference between two runs with a bootstrap interval; config fingerprint gate
+  perception/
+    geometry.py         pinhole camera maths and the conversions to and from OpenCV's camera frame
+    board.py            the board's grid corners in an image, and the camera pose from them
+    view.py             any episode rendered from a camera that is not on the arm
+    overlay.py          the sim arm drawn over a camera image, with an overlap score
+    check_overlay.py, check_board_pose.py  the two rendered checks
   calib/
     touch.py            C1: base pose, tip offset and joint offsets from touch points
   scene/
@@ -201,6 +218,9 @@ PLAN.md                 milestones, pass criteria and results
 - Velocity limits are taken from the PAROL commander and not confirmed on this arm; the acceleration limit is
   a placeholder.
 - The simulated camera is not calibrated against the real one.
+- The board-corner detector has only seen rendered pictures, with an ideal lens. It assumes a1 is a dark square
+  and an unmirrored image, and gives no answer from very low angles or when a whole edge line of the grid is
+  hidden. PLAN.md lists what a redteam run found.
 - The desk scene is not tape-measured yet (see Status).
 
 ## Hardware
