@@ -53,7 +53,7 @@ action, a late step, an exception or Ctrl-C.
 5. Record test vectors in sim from the policy exactly as it will run (same `--board`, same `--speed-scale`),
    rehearse `run_policy` in the API's simulator, then `run_policy --real`. The commands are at the top of
    `run_policy.py`. It runs the blind policy: the board is where step 4 put it and the pawn is assumed to be
-   on the centre of the start square. In sim that policy scores 18/20 on the dev bank with the board up to
+   on the centre of the start square. In sim that policy scores 14/20 on the dev bank (8x8 board, 21 mm squares; it was 18/20 on the earlier 6x6 board with 28 mm squares) with the board up to
    5 mm and 5 degrees from where it believes it is, so place the board and the pawn with care.
 6. 50 trials on randomised squares is step 1 of the build order. Each trial is one line in
    `runs/trials/chess_trials.jsonl`, with your verdict and failure label.

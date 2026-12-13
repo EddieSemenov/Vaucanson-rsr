@@ -1,10 +1,10 @@
 """Pawn-on-a-board placement environment for the PAROL6 with the MSG gripper.
 
-Scene: a 6x6 board of 28 mm squares lying on the table in front of the arm, and up to four pawns (14 mm base,
+Scene: an 8x8 board of 21 mm squares lying on the table in front of the arm, and up to four pawns (14 mm base,
 40 mm tall). The pawns have the shape in sim/pieces.py, which is also the printable part; `piece="cylinder"`
 gives the plain 14 mm cylinders used before 2026-12-10. A task instance: "Move the pawn from b2 to d4."
 
-Board squares: files a..f run along the board's local y, ranks 1..6 along its local x; rank 1 is nearest the
+Board squares: files a..h run along the board's local y, ranks 1..8 along its local x; rank 1 is nearest the
 robot. With the board unrotated, local x is world x (away from the robot) and local y is world y.
 
 Success: the goal pawn stands upright and at rest with its centre within POS_TOL of the target square's
@@ -31,11 +31,11 @@ from vaucanson.sim.model import (
 from vaucanson.sim.pieces import PIECES, PLA_DENSITY
 from vaucanson.sim.scene import BasePose, add_scene
 
-N_SQUARES = 6
-SQUARE = 0.028
+N_SQUARES = 8
+SQUARE = 0.021
 BOARD_THICKNESS = 0.004
 BOARD_CENTRE = np.array([0.21, 0.0])
-FILES = "abcdef"
+FILES = "abcdefgh"
 
 PAWN_RADIUS = 0.007
 PAWN_HEIGHT = 0.040
@@ -48,7 +48,7 @@ READY_Q = np.array([0.0, 0.183187, -0.020416, 0.0, -1.36719, 0.0])
 EPISODE_SECONDS = 30.0
 SETTLE_STEPS = 10
 HOLD_STEPS = 10
-POS_TOL = SQUARE / 4  # 7 mm
+POS_TOL = SQUARE / 4  # 5.25 mm
 UPRIGHT_COS = float(np.cos(np.radians(10.0)))
 REST_SPEED = 0.01  # m/s
 DISTRACTOR_TOL = 0.010
