@@ -37,10 +37,14 @@ MAX_CANDIDATES = 150
 REFINE_HALF_WINDOW = 5  # cornerSubPix search window half-size
 CONE_COS = float(np.cos(np.radians(20.0)))  # a neighbour lies within this angle of a corner's edge direction
 LATTICE_TOL = 0.15      # fraction of a square: how far from a grid point a candidate may be and still belong
-MAX_SEEDS = 25
+MAX_SEEDS = 60
+QUARTER_RADIUS = 5.0    # how far from a candidate its four quarters are sampled
 CROSSING_OFFSET = 0.2   # fraction of a square: where the four squares around a corner are sampled
 CROSSING_MARGIN = 15.0  # grey levels (0..255) by which the brighter pair must clear the darker pair
 MIN_CORNERS = 8
+OUTLIER_SIGMAS = 3.0    # a corner this many robust standard deviations off the common fit is dropped
+MAX_REPROJECTION_RMS = 1.0  # px; a pose that fits the corners worse than this is not reported
+OUTLIER_FLOOR = 0.4     # px; never drop a corner that is closer to the fit than this
 
 
 def corner_points(grid: np.ndarray) -> np.ndarray:
@@ -122,11 +126,30 @@ def _candidates(gray: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     th = np.stack([(phi + swing) / 2, (phi - swing) / 2], axis=1)
     dirs = np.stack([np.cos(th), np.sin(th)], axis=-1)
 
+    # Four squares meet here only if the two quarters on one diagonal are both brighter than the two on the
+    # other. A shadow's edge crossing a square's edge is also a saddle, but fails this.
+    soft = cv2.GaussianBlur(gray, (0, 0), 1.0).astype(np.float64)
+    diag = np.stack([dirs[:, 0] + dirs[:, 1], -dirs[:, 0] - dirs[:, 1], dirs[:, 0] - dirs[:, 1], dirs[:, 1] - dirs[:, 0]], 1)
+    diag *= QUARTER_RADIUS / np.maximum(np.linalg.norm(diag, axis=2, keepdims=True), 1e-9)
+    px = np.rint(np.stack([u, v], axis=1)[:, None, :] + diag).astype(int)
+    q = soft[np.clip(px[..., 1], 0, gray.shape[0] - 1), np.clip(px[..., 0], 0, gray.shape[1] - 1)]
+    keep = _alternates(q)
+    u, v, dirs = u[keep], v[keep], dirs[keep]
+    if len(u) == 0:
+        return np.zeros((0, 2)), np.zeros((0, 2, 2))
+
     uv = np.stack([u, v], axis=1).astype(np.float32).reshape(-1, 1, 2)
     w = (REFINE_HALF_WINDOW, REFINE_HALF_WINDOW)
     crit = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 40, 0.01)
     uv = cv2.cornerSubPix(np.ascontiguousarray(gray, dtype=np.uint8), uv, w, (-1, -1), crit).reshape(-1, 2)
     return uv.astype(np.float64), dirs
+
+
+def _alternates(q: np.ndarray) -> np.ndarray:
+    """q is (N, 4) grey levels around N points: two on one diagonal, then two on the other. True where one
+    pair is brighter than the other by a clear margin."""
+    one, other = q[:, :2], q[:, 2:]
+    return (one.min(axis=1) - other.max(axis=1) > CROSSING_MARGIN) | (other.min(axis=1) - one.max(axis=1) > CROSSING_MARGIN)
 
 
 def _neighbour(uv: np.ndarray, i: int, d: np.ndarray) -> int | None:
@@ -198,6 +221,24 @@ def _lattice(uv: np.ndarray, dirs: np.ndarray) -> tuple[np.ndarray, np.ndarray] 
     return best
 
 
+def _consistent(coords: np.ndarray, uv: np.ndarray) -> np.ndarray:
+    """True for the points that agree with a homography fitted to the others."""
+    src = coords.astype(np.float64)
+    H, _ = cv2.findHomography(src, uv, cv2.LMEDS)
+    keep = np.ones(len(uv), dtype=bool)
+    for _ in range(5):
+        if H is None:
+            break
+        res = np.linalg.norm(_apply(H, src) - uv, axis=1)
+        limit = max(OUTLIER_FLOOR, OUTLIER_SIGMAS * 1.4826 * float(np.median(res[keep])))
+        new = res < limit
+        if new.sum() < MIN_CORNERS or (new == keep).all():
+            break
+        keep = new
+        H, _ = cv2.findHomography(src[keep], uv[keep], 0)
+    return keep
+
+
 def detect_corners(image: np.ndarray) -> Corners | None:
     """Grid corners in an RGB or grey uint8 image, or None if the board's grid cannot be placed."""
     gray = _gray(image)
@@ -220,9 +261,7 @@ def detect_corners(image: np.ndarray) -> Corners | None:
     px[:, 0] = np.clip(px[:, 0], 0, gray.shape[1] - 1)
     px[:, 1] = np.clip(px[:, 1], 0, gray.shape[0] - 1)
     q = soft[px[:, 1], px[:, 0]].reshape(-1, 4)
-    one, other = q[:, :2], q[:, 2:]
-    crossing = (one.min(axis=1) - other.max(axis=1) > CROSSING_MARGIN) | \
-               (other.min(axis=1) - one.max(axis=1) > CROSSING_MARGIN)
+    crossing = _alternates(q)
     uv, coords = uv[crossing], coords[crossing]
     if len(uv) < MIN_CORNERS:
         return None
@@ -239,6 +278,13 @@ def detect_corners(image: np.ndarray) -> Corners | None:
     if len(uv) < MIN_CORNERS or (coords.max(axis=0) - coords.min(axis=0) != N_LINES - 1).any():
         return None
     coords = coords - coords.min(axis=0)  # 0..4 each way
+
+    # The grid is flat and rigid, so one homography carries all of it into the image. A corner that a shadow
+    # edge or a pawn has pulled off its place disagrees with the rest and is dropped.
+    keep = _consistent(coords, uv)
+    uv, coords = uv[keep], coords[keep]
+    if len(uv) < MIN_CORNERS or (coords.max(axis=0) - coords.min(axis=0) != N_LINES - 1).any():
+        return None
 
     # Seen from above, x to y is a left turn; in an image with v down that is a negative cross product.
     H, _ = cv2.findHomography(coords.astype(np.float64), uv, 0)
@@ -265,26 +311,42 @@ def detect_corners(image: np.ndarray) -> Corners | None:
     return Corners(uv[order], coords[order] + 1)
 
 
-def _pnp(cam: Pinhole, corners: Corners) -> tuple[np.ndarray, np.ndarray, float]:
+def _pnp(cam: Pinhole, corners: Corners) -> tuple[np.ndarray, np.ndarray, float] | None:
+    """Best camera pose for the corners as labelled: (pos, R) in the board frame and reprojection rms [px].
+
+    A flat target has two poses that fit almost equally well when seen from far away, and a solver started
+    near the wrong one stays there. Several starts are refined and the best fit above the board is kept.
+    """
     obj = corner_points(corners.grid)
     img = np.ascontiguousarray(corners.uv, dtype=np.float64)
-    n, rvecs, tvecs, errs = cv2.solvePnPGeneric(obj, img, cam.K, None, flags=cv2.SOLVEPNP_IPPE)
-    if not n:
-        raise ValueError("solvePnP found no pose")
-    k = int(np.argmin(np.ravel(errs)))
-    rvec, tvec = cv2.solvePnPRefineLM(obj, img, cam.K, None, rvecs[k], tvecs[k])
-    pos, R = cv_to_world(cv2.Rodrigues(rvec)[0], tvec)
-    rms = float(np.sqrt(np.mean(np.sum((project(cam, pos, R, obj) - img) ** 2, axis=1))))
-    return pos, R, rms
+    starts = []
+    n, rvecs, tvecs, _ = cv2.solvePnPGeneric(obj, img, cam.K, None, flags=cv2.SOLVEPNP_IPPE)
+    starts += list(zip(rvecs, tvecs)) if n else []
+    ok, rvec, tvec = cv2.solvePnP(obj, img, cam.K, None, flags=cv2.SOLVEPNP_ITERATIVE)
+    starts += [(rvec, tvec)] if ok else []
+    best = None
+    for rvec, tvec in starts:
+        rvec, tvec = cv2.solvePnPRefineLM(obj, img, cam.K, None, rvec.copy(), tvec.copy())
+        pos, R = cv_to_world(cv2.Rodrigues(rvec)[0], tvec)
+        rms = float(np.sqrt(np.mean(np.sum((project(cam, pos, R, obj) - img) ** 2, axis=1))))
+        if pos[2] > 0 and np.isfinite(rms) and (best is None or rms < best[2]):
+            best = (pos, R, rms)
+    return best
 
 
-def camera_pose(cam: Pinhole, corners: Corners, near: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray, float]:
+def camera_pose(cam: Pinhole, corners: Corners, near: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray, float] | None:
     """Camera pose (pos, R) in the board frame from detected corners, and the reprojection rms in pixels.
 
     near: rough camera position in the board frame; it only has to be on the right side of the board. Of the
     two poses the half-turn allows, the one closer to it is returned. Without it, the labels are taken as is.
+
+    None if no pose fits the corners to within MAX_REPROJECTION_RMS: a bad fit means the corners or their
+    labels are wrong, and no pose is better than a wrong one.
     """
-    pos, R, rms = _pnp(cam, corners)
+    fit = _pnp(cam, corners)
+    if fit is None or fit[2] > MAX_REPROJECTION_RMS:
+        return None
+    pos, R, rms = fit
     if near is not None:
         turn = np.diag([-1.0, -1.0, 1.0])  # 180 degrees about the board's z
         near = np.asarray(near, dtype=np.float64)

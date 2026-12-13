@@ -51,10 +51,12 @@ AZIMUTH = (np.radians(20.0), np.radians(110.0))           # from straight ahead 
 AIM_JITTER = 0.03                                         # m, how far off the board centre the camera points
 ROUGH_POSITION_ERROR = 0.10                               # m per axis
 
-# Pass criterion. Proposed 2026-12-13; see PLAN.md.
+WRONG_MM = 5.0  # error on the board beyond which a returned pose counts as wrong (a shifted grid is 28 mm)
+
+# Pass criterion, approved by Eddie 2026-12-13. Statistics are over every picture in which a pose was returned.
 PASS = {
-    "found_fraction_min": 0.95,     # pictures in which the grid was found and a pose returned
-    "half_turn_wrong_max": 0,       # poses returned on the wrong side of the board
+    "found_fraction_min": 0.95,     # pictures in which a pose was returned
+    "wrong_poses_max": 0,           # poses returned that are more than WRONG_MM out on the board
     "on_board_median_mm_max": 0.5,  # median over pictures of the worst square-centre error
     "on_board_worst_mm_max": 1.5,   # worst square-centre error in any picture
     "position_median_mm_max": 3.0,
@@ -131,16 +133,14 @@ def main() -> int:
 
                     row = {"task": task.name, "seed": int(seed), "camera": k, "found": False, "corners": 0}
                     corners, est = detect_corners(image), None
-                    if corners is not None:
-                        pos_e, R_e, rms = camera_pose(cam, corners, near=near)
-                        est = (pos_e, R_e)
-                        row.update(found=True, corners=len(corners), reprojection_rms_px=rms, **score(cam, true, est))
-                        row["half_turn_wrong"] = bool(row["position_mm"] > 1e3 * np.linalg.norm(true[0]) * 0.5)
-                        # Corner error needs the labels on the right side: use the pose to pick it.
-                        labelled = corners if not row["half_turn_wrong"] else corners
-                        uv_true = project(cam, *true, corner_points(labelled.grid))
-                        uv_turn = project(cam, *true, corner_points(labelled.half_turned().grid))
-                        d = min((corners.uv - uv_true, corners.uv - uv_turn), key=lambda e: np.abs(e).sum())
+                    fit = camera_pose(cam, corners, near=near) if corners is not None else None
+                    if fit is not None:
+                        est = fit[:2]
+                        row.update(found=True, corners=len(corners), reprojection_rms_px=fit[2], **score(cam, true, est))
+                        row["wrong"] = bool(row["on_board_mm"] > WRONG_MM)
+                        # Corner error against the true projections, with the labels turned whichever way fits.
+                        errs = [corners.uv - project(cam, *true, corner_points(c.grid)) for c in (corners, corners.half_turned())]
+                        d = min(errs, key=lambda e: float(np.abs(e).sum()))
                         row["corner_error_px"] = {"mean_u": float(d[:, 0].mean()), "mean_v": float(d[:, 1].mean()),
                                                   "rms": float(np.sqrt((d ** 2).sum(axis=1).mean())),
                                                   "worst": float(np.linalg.norm(d, axis=1).max())}
@@ -150,15 +150,16 @@ def main() -> int:
                         print(f"  {task.name:18s} seed {seed:5d} cam {k}: {row['corners']:2d} corners  "
                               f"pos {row['position_mm']:6.2f} mm  rot {row['rotation_deg']:5.3f} deg  "
                               f"on board {row['on_board_mm']:5.2f} mm  corner rms {row['corner_error_px']['rms']:.3f} px"
-                              f"{'  WRONG SIDE' if row['half_turn_wrong'] else ''}")
+                              f"{'  WRONG' if row['wrong'] else ''}")
                     else:
-                        print(f"  {task.name:18s} seed {seed:5d} cam {k}: grid not found")
+                        print(f"  {task.name:18s} seed {seed:5d} cam {k}: no pose" + (" (grid not found)" if corners is None else " (poor fit)"))
     finally:
         view.close()
         env.close()
 
     found = [r for r in rows if r["found"]]
-    good = [r for r in found if not r["half_turn_wrong"]]
+    good = found  # nothing is left out of the statistics
+    wrong = sum(r["wrong"] for r in found)
 
     def stat(key, fn):
         return float(fn([r[key] for r in good])) if good else float("nan")
@@ -166,7 +167,7 @@ def main() -> int:
     summary = {
         "pictures": len(rows),
         "found_fraction": len(found) / len(rows),
-        "half_turn_wrong": len(found) - len(good),
+        "wrong_poses": int(wrong),
         "corners_median": stat("corners", np.median),
         "on_board_median_mm": stat("on_board_mm", np.median), "on_board_worst_mm": stat("on_board_mm", np.max),
         "position_median_mm": stat("position_mm", np.median), "position_worst_mm": stat("position_mm", np.max),
@@ -177,14 +178,14 @@ def main() -> int:
     }
     checks = {
         "found_fraction_min": summary["found_fraction"] >= PASS["found_fraction_min"],
-        "half_turn_wrong_max": summary["half_turn_wrong"] <= PASS["half_turn_wrong_max"],
+        "wrong_poses_max": summary["wrong_poses"] <= PASS["wrong_poses_max"],
         **{f"{k}_max": summary[k] <= PASS[f"{k}_max"] for k in (
             "on_board_median_mm", "on_board_worst_mm", "position_median_mm", "position_worst_mm", "rotation_worst_deg")},
     }
     ok = all(checks.values())
 
     print(f"\nResults ({args.bank} bank, {len(rows)} pictures, {WIDTH}x{HEIGHT})")
-    print(f"  grid found          {len(found)}/{len(rows)}   wrong side of the board: {summary['half_turn_wrong']}"
+    print(f"  pose returned       {len(found)}/{len(rows)}   wrong poses: {summary['wrong_poses']}"
           f"   corners used, median: {summary['corners_median']:.0f} of 25")
     print(f"  error on the board  median {summary['on_board_median_mm']:.2f} mm   worst {summary['on_board_worst_mm']:.2f} mm")
     print(f"  camera position     median {summary['position_median_mm']:.2f} mm   worst {summary['position_worst_mm']:.2f} mm")
