@@ -36,6 +36,8 @@ assets/parol6/        vendored MJCF and meshes (unmodified), LICENSE, ATTRIBUTIO
 assets/tasks/         printable part models, generated (pawn.stl from sim/pieces.py). Regenerate, never hand-edit
 assets/library/       objects converted from asset libraries (visual meshes, collision hulls, attribution)
 assets/scenes/        static surroundings (desk, walls) in a room frame; base pose and tape values in configs/room.json
+                      Scenes made from a scan of the real room go to runs/scenes/ instead and are never committed,
+                      and neither are the scans (runs/scans/) or pictures rendered from them
 configs/              limits, tasks, seed banks, actuator profiles, firmware joint map, room measurements
 src/vaucanson/
   sim/                Env protocol, MuJoCo envs, model checks, rendering, seeded variation, imperfect-arm wrapper

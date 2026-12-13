@@ -547,10 +547,30 @@ Result: `MUJOCO_GL=egl PYTHONPATH=src .venv/bin/python -m vaucanson.sim.check_sc
   - The M1 scripted baseline with the scene still scores within its dev-bank interval (same seeds).
   - Renders one `msg_camera` frame and one overview frame to `runs/s1/`.
 
-### S2: scan to scene (converter written 2026-12-06; not yet run on a real scan)
+### S2: scan to scene (converter written 2026-12-06; first real scan 2026-12-13)
 
-Status: `scene/scan2sim.py` and its test on a synthetic room pass. The runnable check below has only been run
-on that synthetic mesh, where it passes; it still needs a scan of the real desk.
+Status: `scene/scan2sim.py` and its test on a synthetic room pass, and the runnable check below passes on one
+real scan of the desk.
+
+- Real scan, 2026-12-13: Scaniverse Classic on the iPad, mesh mode, GLB export, 280,250 faces, y up, the arm
+  standing on the desk. Run with `--exclude-radius 0.25` and the base pose of draft PR #20 (0.1775, 0.17).
+  Desk top 0.992 x 0.478 m against 1.0 x 0.5; desk height 0.741 m against 0.75 (9 mm off, the limit is 10, and
+  0.75 is a listing figure, not tape); wall 0.1 degrees off the desk edge, 16 mm behind it. 25 clutter hulls,
+  27 collision geoms. S2 PASS and S1 PASS (clearance 45 mm, scripted 20/20 on dev with and without the scene).
+  Without `--exclude-radius` the scanned arm became obstacles around the sim arm and both checks failed.
+- Added the same day: the scan's colour (a GLB is written whole, one OBJ and one image per colour image
+  in the file; other formats stay grey and decimated); `--exclude-radius` also cuts the scanned arm out of the visual
+  mesh; scan scenes are written to `runs/scenes/<name>` (git-ignored) and load by name from there. Eddie,
+  2026-12-13: the real scan is used, never committed. That covers the scene and pictures rendered from it.
+- Second app, same day: Polycam, GLB export (three parts, three colour images; the converter now writes one
+  visual mesh per image). Same options. Desk top 0.956 x 0.451 m, height 0.758 m (8 mm off), wall 0.6 degrees
+  off and 25 mm behind, 19 hulls, 24 collision geoms. S2's tape comparison passes, but the S1 load check fails:
+  the desk top is 44 and 49 mm smaller than room.json. Not investigated: it may be the rectangle fit on a top
+  partly hidden by clutter, or the scan's scale. Scaniverse is 8 and 22 mm small on the same desk. Height is
+  9 mm low in one app and 8 mm high in the other, so a tape measurement is needed to rank them on height. The
+  Polycam picture is cleaner. Scaniverse is the scene in use (`desk_scan`); Polycam is `desk_scan_polycam`.
+- Still open on the real scan: the hole in the scanned desk top under the arm base is not filled; clutter is
+  not removed (step 3 of the Next list); S3 has not been run against the scanned scene; one scan, one app.
 
 - Synthetic room (floor, desk, wall, a cabinet top at desk height 11 cm away, two boxes; 1 mm noise, turned,
   tilted 0.4 degrees, y-up or z-up): desk height within 1 mm, desk size within 2 mm, wall yaw within 0.1
