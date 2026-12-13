@@ -593,8 +593,8 @@ real scan of the desk.
   as before; scene `desk_clear_polycam`. Seen in the pictures: the cutting mat stays (it is flat, within the
   surface band); the gaps are a flat brown, plainer than the wood; a few scraps of scanned objects within
   12 mm of the surface and near the wall remain. The two real scenes were judged by eye, not scored.
-- Still open on the real scan: the hole in the scanned desk top under the arm base is filled only with a flat colour;
-  S3 has not been run against the scanned scene; one scan, one app.
+- Still open on the real scan: gaps in the desk top are filled only with a flat colour; S3 has not been run
+  against the scanned scene; the Polycam desk size is unexplained; one scan per app.
 
 - Synthetic room (floor, desk, wall, a cabinet top at desk height 11 cm away, two boxes; 1 mm noise, turned,
   tilted 0.4 degrees, y-up or z-up): desk height within 1 mm, desk size within 2 mm, wall yaw within 0.1
