@@ -38,6 +38,12 @@ draft of the bring-up scripts, written without the arm and never executed.
 rocket and the loose items on the desk are stand-ins from asset libraries at placeholder positions. The wall
 colour, the wood floor and the desk legs are for looks and are not measured.*
 
+![An external camera's view of the chess board with the arm above it; the detected grid corners are marked and labelled](docs/images/board_corners.png)
+
+*An external camera working out where it is from the board alone (`check_board_pose`, dev seed 3). Red dots are
+the grid corners it found, with their rank and file; yellow rings are where the solved camera pose puts all 25.
+Corners under a pawn, the gripper or a shadow edge are left out. Sim only; no real image yet.*
+
 ## Status
 
 | Milestone | What it is | State |
