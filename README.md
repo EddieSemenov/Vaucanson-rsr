@@ -230,6 +230,18 @@ imported or run by the simulation, eval or test code. What is there now is a fir
 scripts (joint check, touch-point logger, trial logger, gripper control, a chess trial runner), written from the PAROL6 API's source without the arm
 and never executed. `hardware/README.md` has the bring-up order and the checklist.
 
+## Use at your own risk
+
+This software can move a real robot arm. An arm can pinch, hit, break what is around it and damage itself.
+Nothing here has been run on hardware, and the simulation is not a guarantee of what a real arm will do (see
+"What the simulation does not tell you").
+
+You use this repository entirely at your own risk. The author accepts no responsibility and no liability for
+any damage, injury or loss that comes from using it, whether to a robot, other property or people. It is
+provided as is, with no warranty of any kind; the `LICENSE` file says the same in legal terms. If you run it on
+a real arm, you are responsible for doing so safely: keep clear of the arm, keep an emergency stop within
+reach, and check every limit and mapping against your own hardware first.
+
 ## Sources
 
 - Robot model: Source Robotics `robot_descriptions` v2.19.1, `mujoco/parol6/`, CC BY 4.0. See
@@ -242,9 +254,6 @@ and never executed. `hardware/README.md` has the bring-up order and the checklis
   only, no textures. See `assets/library/nasa/ATTRIBUTION.md`.
 - PAROL6 Python API (`PCrnjak/PAROL6-python-API`, GPL-3.0): called from `hardware/arm.py`, not included here
   and not installed by `requirements.txt`.
-- Two ideas are from Micah Zinnerman's talk "Sim to real on one desk" (NVIDIA Robotics Office Hours, December
-  2026): fitting the scene from the arm's own recorded motion, and shipping test vectors with a policy. No
-  code from it.
 - Kinematics, safety filter and the structure of the scripted policy are ported from Eddie's own earlier work.
 
 `CLAUDE.md` lists every source and what may and may not be copied from it.
