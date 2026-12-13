@@ -99,3 +99,16 @@ def cv_to_world(R_cv: np.ndarray, t_cv: np.ndarray) -> tuple[np.ndarray, np.ndar
     """Inverse of `world_to_cv`: OpenCV extrinsics (as solvePnP returns, after Rodrigues) to (pos, R)."""
     R_cv = np.asarray(R_cv, dtype=np.float64)
     return -R_cv.T @ np.asarray(t_cv, dtype=np.float64).reshape(3), R_cv.T @ _FLIP
+
+
+def look_at(pos: np.ndarray, target: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """A camera pose (pos, R) at pos looking at target, with image up as close to world z as it can be.
+
+    Not defined for a camera looking straight down or up.
+    """
+    pos = np.asarray(pos, dtype=np.float64)
+    back = pos - np.asarray(target, dtype=np.float64)
+    back /= np.linalg.norm(back)
+    right = np.cross([0.0, 0.0, 1.0], back)
+    right /= np.linalg.norm(right)
+    return pos, np.column_stack([right, np.cross(back, right), back])
