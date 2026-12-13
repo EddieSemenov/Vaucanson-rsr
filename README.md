@@ -60,7 +60,8 @@ All of it in simulation, with numbers from the `dev` seeds (20 episodes unless s
   keep-out that brakes before the arm comes too close to the desk or what stands on it.
 - The desk exists as a scene three ways: boxes from measurements (`desk_v0`), a phone LiDAR scan converted to
   collision shapes plus a coloured mesh, and the same scan with everything standing on the desk removed. Two
-  scan apps have been tried on the real desk. Scans and anything rendered from them stay out of the repository.
+  scan apps have been tried on the real desk. The scans and the scenes made from them stay out of the
+  repository (tens of megabytes each); pictures rendered from them are shown here.
 - An external camera works out where it is from the board's grid corners alone, no printed markers: a pose in
   40 of 40 pictures, 0.10 mm median error on the board. It returns nothing when it cannot answer safely.
 - The sim arm can be drawn over a camera picture and scored by overlap, which shows a 1 degree joint error or a
@@ -78,6 +79,17 @@ All of it in simulation, with numbers from the `dev` seeds (20 episodes unless s
 Not there yet: finding the pieces in a camera image, anything on the real arm, learned policies, and a report
 that sets real trials beside sim runs.
 
+![The sim arm and chess board standing on the scanned desk, with the real room's clutter, shelves and wall around it](docs/images/desk_scan_overview.png)
+
+*The real desk in sim: an iPad LiDAR scan (Scaniverse) turned into a scene by `scan2sim`. The white arm and
+the board are simulated; everything else is the scan. The scanned arm is cut out and the sim arm stands in its
+place. The floor tiles are the simulator's, not the room's.*
+
+![The same scene with the bag and loose items gone from the desk top](docs/images/desk_clear_overview.png)
+
+*The same scan with `--clear-desk`: what stood on the desk top is removed from collision and from the picture,
+and the gaps are filled with a flat desk colour. Both scenes pass the S2 and S1 checks, 20/20 on the dev seeds.*
+
 ## Status
 
 | Milestone | What it is | State |
@@ -85,7 +97,7 @@ that sets real trials beside sim runs.
 | M0 | The vendored PAROL6 model loads and is stable | Done |
 | M1 | Eval harness and scripted baseline | Done: 20/20 on the dev seeds, median placement error 0.4 mm |
 | S1 | The desk as a static scene | Done. Desk size from the product listing, arm position as described, neither tape-measured |
-| S2 | Phone scan to scene | Passes on one real scan of the desk (Scaniverse, 2026-12-13), in colour, with an option that clears the desk top. A second app (Polycam) gives a desk 44 to 49 mm too small, not explained. Scan scenes stay out of the repository |
+| S2 | Phone scan to scene | Passes on one real scan of the desk (Scaniverse, 2026-12-13), in colour, with an option that clears the desk top. A second app (Polycam) gives a desk 44 to 49 mm too small, not explained. Scans and scan scenes stay out of the repository; pictures of them are in `docs/images/` |
 | S3 | Keep-out in the safety layer | Done, on the tape-box desk with the arm where it was described; off by default. It tests the command, not where the arm is, and relies on a 20 mm desk margin (5 mm for the fingers) to cover a lagging arm |
 | P1 | External camera finds its own pose from the board's grid corners | Done in sim: 40/40 dev pictures, error on the board 0.10 mm median, 0.41 mm worst; camera position 0.50 mm median. Tuned on the dev seeds; heldout not run; no real image yet |
 | M2 | Perception from the gripper camera | Not started. Target: about 2 mm position error (it was 3 mm on the earlier 6x6 board). Camera geometry and an arm overlay (sim arm drawn over a camera image, scored by overlap) are in place |
