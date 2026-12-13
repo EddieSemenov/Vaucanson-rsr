@@ -14,11 +14,15 @@
   "gripper_velocity_max": 2.0,
   "gripper_acceleration_max": 20.0,
   "keepout": {
-    "_comment": "Cartesian keep-out for control/safety.py and the scripted planner (see control/keepout.py). Off by default. Metres. min_distance: smallest allowed gap between the moving arm and any scene geom; min_distance_by_geom overrides it per scene geom (the fingertips work about 15 mm above the desk top). workspace: the TCP must stay over the named box, between z_min and z_max above its top surface and edge_margin inside its edges.",
+    "_comment": "Cartesian keep-out for control/safety.py and the scripted planner (see control/keepout.py). Off by default. Metres. min_distance: smallest allowed gap between the moving arm and any scene geom; min_distance_by_geom overrides it per scene geom, with a number or with {default, <arm body>: value} to give some links their own (the fingertips work about 15 mm above the desk top; the rest of the arm keeps 20 mm, which covers the arm lagging its command). workspace: the TCP must stay over the named box, between z_min and z_max above its top surface and edge_margin inside its edges.",
     "enabled": false,
     "scene": "desk_v0",
     "min_distance": 0.02,
-    "min_distance_by_geom": {"desk_top": 0.005},
+    "min_distance_by_geom": {"desk_top": {
+        "default": 0.02,
+        "left_finger_link": 0.005,
+        "right_finger_link": 0.005
+      }},
     "workspace": {"over": "desk_top", "z_min": 0.01, "z_max": 0.6, "edge_margin": 0.0}
   }
 }

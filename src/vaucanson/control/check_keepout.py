@@ -140,7 +140,7 @@ def main() -> int:
     if not args.no_eval:
         checks.append(("eval", lambda: check_eval(keepout, scene)))
 
-    report, failed = {"scene": scene, "min_distance": keepout.margins}, False
+    report, failed = {"scene": scene, "min_distance": keepout.defaults, "min_distance_by_link": keepout.by_body}, False
     for name, fn in checks:
         r = fn()
         report[name] = r

@@ -133,8 +133,23 @@ Ideas taken from other work (nothing copied unless stated)
 Waiting on Eddie
 - A LiDAR scan of the desk from the iPad (mesh export with texture; a splat export too if the app offers
   one), and photos from three or four places a camera could be mounted, with rough positions noted.
-- Tape measurements for `configs/room.json`: desk width, depth and height; the arm base's distance from the
-  left and front edges; roughly which way the arm faces. Everything there is still a placeholder.
+- Tape measurements for `configs/room.json`. Given 2026-12-13 by description, not by tape: desk 1.0 x 0.5 m,
+  about 0.75 m high; the back of the arm flush with the desk's left edge, the centre of the base about 33 cm
+  from the back edge. `base_pose` is now x 0.1775, y 0.17, yaw 0 (was the placeholder 0.15, 0.25). Still
+  wanted: tape values, and the yaw, which is assumed.
+- With the base there, two things showed up in the desk checks. (1) The stand-in stapler's placeholder spot
+  touched the board's far edge; it is moved to the back of the desk. S1 and the S3 eval pass again, 20/20.
+  (2) S3 "contacts" fails: in the random-command test the gripper touches the desk top on 116 of 10000 steps,
+  near the base (world x 0.08, y 0.13). Every command was clear of the keep-out, by 0.1 to 1.6 mm beyond the
+  5 mm desk margin; the arm itself lagged its command by 0.2 to 0.28 rad and cut through. The keep-out checks
+  the command, not where the arm is. It passed before only because the wall, 8 cm nearer then, kept the
+  random commands out of that corner.
+  Fixed 2026-12-13 (Eddie: go with the larger margin): the minimum distance to the desk top is now 20 mm for
+  every link except the two fingers, which keep 5 mm (`min_distance_by_geom` takes per-link values). S3 passes:
+  0 contacts in 10000 steps, 0 breaches, eval 20/20 with the keep-out off and on, 0 clipped steps. This is a
+  margin, not a cure: the keep-out still checks the command, and the fingers at 5 mm are covered only because
+  they did not happen to touch in this test. Slowing near the scene or checking measured joints are the next
+  steps if contacts come back.
 
 Next, in order
 1. Board-corner detector on rendered images, then camera pose from it, scored against the true pose.

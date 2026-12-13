@@ -29,16 +29,16 @@
     "rocket_height": 0.75
   },
   "base_pose": {
-    "x": 0.15,
-    "y": 0.25,
+    "x": 0.1775,
+    "y": 0.17,
     "z": 0.0,
     "yaw": 0.0
   },
   "_sources": {
-    "desk.width, desk.depth, desk.height": "Product listing (100 x 50 x 75 cm), given by Eddie 2026-12-06. Not tape-measured",
+    "desk.width, desk.depth, desk.height": "Product listing (100 x 50 x 75 cm), given by Eddie 2026-12-06; Eddie 2026-12-13: one metre by half a metre, around 75 cm high. Not tape-measured",
     "desk.top_thickness": "Assumed. Not measured",
     "wall.gap_behind_desk": "Eddie 2026-12-06: desk is essentially touching the wall. Not measured",
-    "base_pose": "PLACEHOLDER, agreed with Eddie 2026-12-06: on the desk by the left edge, facing right; arm not assembled or placed yet. x and y are guesses (0.15 m from the left edge, centred front to back). Replace with tape values once the base is fixed down",
+    "base_pose": "Eddie 2026-12-13, not tape-measured ('around'): the back of the arm is flush with the desk's left edge, facing right, and the centre of the base is about 33 cm from the back edge. x = 0.1775 is how far the base mesh reaches behind the base frame's origin in the model (base_link, -0.1775 m), so its back sits on x = 0. y = desk.depth - 0.33 = 0.17. Yaw 0 is assumed from 'flush with the left edge', not measured. 'Centre of the base' is taken as the base frame's origin; the base mesh is centred on it in y to within 4 mm",
     "whiteboard.width, whiteboard.height": "Eddie 2026-12-06: 120 x 90 cm, centred over the desk. Assumed landscape (1.2 m wide)",
     "whiteboard.bottom_above_desk": "Eddie 2026-12-06: about two iPhone 17 lengths (2 x 0.150 m). Not tape-measured",
     "whiteboard.thickness": "Assumed. Eddie does not know it",

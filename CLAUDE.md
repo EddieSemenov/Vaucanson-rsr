@@ -80,7 +80,8 @@ runs/                 results, checkpoints, datasets (git-ignored)
   filter (`control/safety.py`, limits in `configs/parol6_limits.json`) runs in the eval runner between the two.
 - The safety filter has an optional Cartesian keep-out against the static scene (`control/keepout.py`, settings
   under `keepout` in `configs/parol6_limits.json`). It is off by default; the scripted planner uses the same
-  check when it is on.
+  check when it is on. It checks the command, not the measured arm: the desk margin (20 mm, 5 mm for the
+  fingers) is what covers the arm lagging behind.
 - Only policies that declare `privileged = True` see ground truth (`Observation.truth`).
 - The arm's own errors (hidden joint offsets, backlash, rounded readings, delay) are a wrapper around the env,
   `sim/actuators.py`, with profiles in `configs/actuator_profiles.json`. Off by default (`--actuators none`).

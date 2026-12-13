@@ -2,12 +2,14 @@
 
 Two tests on one 7-D command (six joints [rad], then the normalised gripper):
   distance   every colliding geom of the moving arm is at least min_distance from every env_* geom of the scene
-             (per-geom overrides allowed, e.g. the desk top, which the fingers must get close to)
+             (per-geom overrides allowed, and per arm link within one: only the fingers must get close to
+             the desk top, so the rest of the arm keeps a wider gap there)
   workspace  the TCP is over the desk top: inside its footprint and between z_min and z_max above its surface
 
 It works on a private model of the robot plus the scene (sim/scene.py), so it never touches simulator state and
 could run next to the real arm. Distances are MuJoCo's: env geoms carry a collision margin equal to their
-minimum distance, so a "contact" is reported as soon as an arm geom comes closer than that. Meshes are tested
+largest minimum distance, so a "contact" is reported as soon as an arm geom comes closer than that; it is a
+breach if it is closer than the minimum for that link. Meshes are tested
 as their convex hulls, which errs on the safe side.
 
 Settings live under "keepout" in configs/parol6_limits.json; from_config() returns None when it is disabled.
@@ -32,16 +34,29 @@ DIST_MAX = 2.0
 class Keepout:
     def __init__(self, scene: str | Path, base_pose: BasePose | None = None, *, min_distance: float = 0.02,
                  min_distance_by_geom: dict[str, float] | None = None, workspace: dict | None = None):
-        """min_distance_by_geom: scene geom name (without the env_ prefix) -> its own minimum distance.
+        """min_distance_by_geom: scene geom name (without the env_ prefix) -> its own minimum distance, or
+        {"default": d, "<arm body name>": d, ...} to give some links their own.
         workspace: {"over": scene geom name of a box, "z_min", "z_max", "edge_margin"}, or None for no box."""
         self.min_distance = float(min_distance)
         spec = load_spec()
         names = add_scene(spec, scene, base_pose)["geoms"]
-        overrides = {PREFIX + k: float(v) for k, v in (min_distance_by_geom or {}).items()}
+        overrides, self.by_body = {}, {}  # by_body: scene geom name -> {arm body name: minimum distance}
+        for k, value in (min_distance_by_geom or {}).items():
+            if isinstance(value, dict):
+                links = {b: float(d) for b, d in value.items() if b != "default"}
+                bad = sorted(set(links) - set(ARM_BODIES))
+                if bad:
+                    raise ValueError(f"min_distance_by_geom[{k!r}] names links that are not arm bodies: {bad}")
+                overrides[PREFIX + k] = float(value.get("default", self.min_distance))
+                self.by_body[PREFIX + k] = links
+            else:
+                overrides[PREFIX + k] = float(value)
         unknown = sorted(set(overrides) - set(names))
         if unknown:
             raise ValueError(f"min_distance_by_geom names geoms that are not in the scene: {unknown}")
-        self.margins = {n: overrides.get(n, self.min_distance) for n in names}
+        self.defaults = {n: overrides.get(n, self.min_distance) for n in names}
+        # MuJoCo reports a pair once it is closer than the larger of the two margins; arm geoms have none
+        self.margins = {n: max([d, *self.by_body.get(n, {}).values()]) for n, d in self.defaults.items()}
         for n, margin in self.margins.items():
             spec.geom(n).margin = margin
         self.model = m = spec.compile()
@@ -79,6 +94,11 @@ class Keepout:
                    min_distance_by_geom={k: v for k, v in c.get("min_distance_by_geom", {}).items()},
                    workspace=c.get("workspace"))
 
+    def minimum(self, arm_geom: int, env_name: str) -> float:
+        """The smallest allowed gap between this arm geom and this scene geom."""
+        body = self.model.body(self.model.geom_bodyid[arm_geom]).name
+        return self.by_body.get(env_name, {}).get(body, self.defaults[env_name])
+
     def _set(self, cmd: np.ndarray) -> None:
         cmd = np.asarray(cmd, dtype=np.float64)
         g = float(np.clip(cmd[6], 0.0, 1.0)) if cmd.size > 6 else 0.0
@@ -103,8 +123,9 @@ class Keepout:
             if (c.geom1 in self._arm and c.geom2 in self._env) or (c.geom2 in self._arm and c.geom1 in self._env):
                 a, e = (c.geom1, c.geom2) if c.geom1 in self._arm else (c.geom2, c.geom1)
                 name = m.geom(e).name
-                return (f"distance: {m.body(m.geom_bodyid[a]).name} is {c.dist:.3f} m from {name} "
-                        f"(minimum {self.margins[name]})")
+                if c.dist < self.minimum(a, name):
+                    return (f"distance: {m.body(m.geom_bodyid[a]).name} is {c.dist:.3f} m from {name} "
+                            f"(minimum {self.minimum(a, name)})")
         return None
 
     def clear(self, cmd: np.ndarray) -> bool:
@@ -119,7 +140,7 @@ class Keepout:
         for e in self.env_geoms:
             name = m.geom(e).name
             for a in self.arm_geoms:
-                dist = mujoco.mj_geomDistance(m, d, a, e, DIST_MAX, None) - self.margins[name]
+                dist = mujoco.mj_geomDistance(m, d, a, e, DIST_MAX, None) - self.minimum(a, name)
                 if dist < best[0]:
                     best = (float(dist), m.body(m.geom_bodyid[a]).name, name)
         return best

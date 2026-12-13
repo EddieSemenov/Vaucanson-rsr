@@ -127,3 +127,23 @@ def test_planner_gives_up_when_nothing_is_clear(tmp_path):
     assert k.clear(np.append(a, GRIP)) and k.clear(np.append(b, GRIP))
     with pytest.raises(PlanFailure, match="no transit path"):
         p._joint(a, b, GRIP)
+
+
+def test_a_link_can_have_its_own_minimum_distance_to_one_geom(tmp_path):
+    scene = write_scene(tmp_path, [DESK])
+    flat = Keepout(scene, WORLD, min_distance_by_geom={"desk_top": 0.005})
+    fingers = {"left_finger_link": 0.005, "right_finger_link": 0.005}
+    split = Keepout(scene, WORLD, min_distance_by_geom={"desk_top": {"default": 0.2, **fingers}})
+    gap, body, _ = flat.clearance(READY_Q)
+    assert gap > 0 and split.clear(READY_Q) == (split.clearance(READY_Q)[0] >= 0)
+    if "finger" in body:  # the fingers are nearest: their 5 mm still holds, the other links now need 200 mm
+        assert split.clearance(READY_Q)[0] <= gap
+    finger_geom = next(g for g in split.arm_geoms if "finger" in split.model.body(split.model.geom_bodyid[g]).name)
+    other_geom = next(g for g in split.arm_geoms if "finger" not in split.model.body(split.model.geom_bodyid[g]).name)
+    assert split.minimum(finger_geom, "env_desk_top") == 0.005
+    assert split.minimum(other_geom, "env_desk_top") == 0.2
+    assert split.margins["env_desk_top"] == 0.2  # MuJoCo must report pairs out to the widest of them
+    assert not split.clear(READY_Q)  # some link other than a finger is within 200 mm of the desk
+    assert "minimum 0.2" in split.breach(READY_Q)
+    with pytest.raises(ValueError, match="arm bodies"):
+        Keepout(scene, WORLD, min_distance_by_geom={"desk_top": {"default": 0.02, "elbow": 0.01}})
