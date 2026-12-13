@@ -79,16 +79,19 @@ All of it in simulation, with numbers from the `dev` seeds (20 episodes unless s
 Not there yet: finding the pieces in a camera image, anything on the real arm, learned policies, and a report
 that sets real trials beside sim runs.
 
-![The sim arm and chess board standing on the scanned desk, with the real room's clutter, shelves and wall around it](docs/images/desk_scan_overview.png)
+![The sim arm and chess board standing on the scanned desk, with the real room's clutter, shelves and wall around it](docs/images/desk_scan_overview.jpg)
 
 *The real desk in sim: an iPad LiDAR scan (Scaniverse) turned into a scene by `scan2sim`. The white arm and
 the board are simulated; everything else is the scan. The scanned arm is cut out and the sim arm stands in its
-place. The floor tiles are the simulator's, not the room's.*
+place. The blue tiles are the simulator's floor, showing wherever the scan has no surface. The dark shape on
+the right is a monitor that stood close to the iPad. Same viewpoint as the `desk_v0` picture above.*
 
-![The same scene with the bag and loose items gone from the desk top](docs/images/desk_clear_overview.png)
+![The same scene with the bag and loose items gone from the desk top](docs/images/desk_clear_overview.jpg)
 
 *The same scan with `--clear-desk`: what stood on the desk top is removed from collision and from the picture,
-and the gaps are filled with a flat desk colour. Both scenes pass the S2 and S1 checks, 20/20 on the dev seeds.*
+and the gaps are filled with a flat desk colour. The cutting mat stays because it lies flat. The wall behind
+the removed bag was never scanned, so the sim floor shows through there. Both scenes pass the S2 and S1 checks,
+20/20 on the dev seeds.*
 
 ## Status
 
