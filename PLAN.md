@@ -69,6 +69,90 @@ API source reads like step counts. If so, logs show where the motors were told t
 invisible in them, and touch points or a camera are the only ground truth. It decides how much the trial logs
 can be trusted for calibration.
 
+## Session 2026-12-13: decisions and where things stand
+
+Written so that a new session, in any tool, can pick up without the conversation these came from. The arm's
+electronics are still being built, so nothing here has run on hardware.
+
+Decided by Eddie
+- Change 5 above (scene looks frozen) is lifted. Looks and a presentable demo are built alongside the
+  measurements, not after them. Changes 1 to 4 were not explicitly accepted or struck.
+- Cameras: two fixed external cameras plus the gripper camera is the supported setup. The count stays a
+  setting; whether the second external camera earns its place is to be measured in sim.
+- Camera pose comes from the board's own grid corners, solved with OpenCV. No printed markers and no
+  orientation mark: the board is the same turned 180 degrees, and the convention "a1 is the corner nearest
+  the arm on its left" settles it, since the board only moves a few millimetres and degrees between runs.
+  Table corners are a secondary check that ties the board to the scanned desk, not a pose source.
+- Accuracy target for now is hobbyist level, not the 3 mm of step 2. Do not over-build for precision yet.
+- The desk is scanned with its clutter on, and the clutter is removed in sim to leave a clean worktop. Not
+  built yet: `scene/scan2sim.py` needs an option that drops clutter from both collision and visual geometry.
+- Scene reconstruction is compared across methods, scored the same way: (1) tape-measured boxes, `desk_v0`,
+  the baseline; (2) LiDAR textured mesh; (3) Gaussian splat; (4) optionally photogrammetry from phone video.
+  Three scores each: geometry against LiDAR depth, appearance against held-out real photos from the same
+  viewpoint, and whether the policy's success rate changes with that backdrop.
+- Other Reality Check teams' repositories may be read for ideas (CLAUDE.md, sources table). Copying still
+  depends on the licence.
+- The eval harness stays our own. It is not tied to one simulator or robot (see below), but an Isaac Lab
+  backend is not being built now; the SO-101 port (step 4) is how generality gets shown first.
+- The board stays 6x6 with 28 mm squares. An 8x8 board of that square size puts the far corners about 0.34 m
+  from the base against about 0.31 m of straight-down reach; it needs tilted grasps and is a later option.
+
+Built this session (all in sim; commands in CLAUDE.md)
+- `perception/geometry.py`: pinhole camera maths ported from `cre-a-team-policy`, any image size, with
+  conversions to and from OpenCV's camera frame. Camera pose from the board's 25 inner corners at 0.5 m:
+  exact with exact pixels; 1.3 mm median, 2.2 mm worst, with 0.25 px noise.
+  Not verified: that MuJoCo renders agree with "integer pixel = pixel centre" to the half pixel.
+- `perception/overlay.py`, `perception/check_overlay.py`: the sim arm rendered from any camera pose and drawn
+  as an outline over an image, with overlap (IoU) as the score. Sim against sim, one side view, 1280x720:
+  a 1 degree error gives IoU 0.983 (base), 0.919 (shoulder), 0.957 (elbow); the camera 10 mm sideways gives
+  0.820. Not done: a mask of the real arm from a real photo, which is the hard part.
+- `eval/stats.py`, `eval/compare.py`: difference between two runs matched on task and seed, with a bootstrap
+  interval and exact McNemar p; an unmatched version for sim against real; a fingerprint of the config files
+  and simulator version in every result file, and a gate that refuses to compare runs whose fingerprints
+  differ. Dev bank, 20 episodes: oracle against `scripted-blind` is +10% [0, +25], not separable; oracle
+  against 5 mm pose noise is +40% [+20, +60].
+- `opencv-python-headless` approved and pinned.
+
+What the eval still lacks, biggest first
+1. The real side: a report that reads the trial logs `eval/live.py` writes and sets them beside the sim runs.
+2. Partial-progress scores (reached, grasped, lifted, placed), to show where a weak policy stops.
+3. More tasks and episodes. 20 episodes cannot tell 90% from 100%.
+
+Ideas taken from other work (nothing copied unless stated)
+- DAVE team (termvato/DAVE, no licence): capture with an app that keeps LiDAR depth, per-frame phone poses
+  and colour frames; align the scan by fitting floor and table planes, then to the sim's table; build the
+  tabletop texture as the per-pixel median of many frames projected onto the table, which removes the arm
+  and loose objects; score geometry as the percentage error between real depth and the same ray cast into
+  the model; fit and check cameras against the rendered robot outline. Their warnings: one outline fit looked
+  right and was 16 mm out, so check any fit against something independent; phone tracking drift smeared
+  their fused scan by 3 to 5 cm; their Gaussian splat has no recorded result and cannot be relit.
+- HFTeamA (termvato/HFTeamA, no licence): camera pose re-solved from the table on every run, so a knocked
+  camera does not matter; arm base placed by touching known points (as track C does); aim corrected from
+  logged grasps, 9 mm rms on 26 grasps. No real success rate was measured for any learned policy.
+- Kaedim, yam-sim-harness-oss (Apache-2.0) and arXiv:2610.00731: carefully built assets cut the sim-to-real
+  score error from 17.5 to 7.0 percentage points. Bootstrap intervals on the difference and a configuration
+  gate, both now in `eval/stats.py`. Metric scale from a printed board of known size.
+
+Waiting on Eddie
+- A LiDAR scan of the desk from the iPad (mesh export with texture; a splat export too if the app offers
+  one), and photos from three or four places a camera could be mounted, with rough positions noted.
+- Tape measurements for `configs/room.json`: desk width, depth and height; the arm base's distance from the
+  left and front edges; roughly which way the arm faces. Everything there is still a placeholder.
+
+Next, in order
+1. Board-corner detector on rendered images, then camera pose from it, scored against the true pose.
+2. Camera placement scored in sim: how often the arm hides the board or pawn, and pixels per square.
+3. The clear-desk option in `scene/scan2sim.py`, tested on the synthetic room.
+4. The real-trial report (eval gap 1 above).
+5. With the scan: run `scan2sim` on it, the median tabletop texture, the reconstruction comparison. The
+   splat arm needs a GPU and new packages (ask first, hard rule 3), so it runs on the WSL machine.
+
+Where this runs
+- Locally (WSL): the two setup commands in CLAUDE.md. Rendering already works there.
+- Claude Code cloud sessions: the personal environment `vaucanson-rsr` installs the Mesa EGL packages and the
+  venv at session start and sets `MUJOCO_GL=egl`. Its network does not allow Hugging Face or Poly Haven, so
+  `scene/library.py` cannot fetch new objects there.
+
 ## Starting point
 
 - An official PAROL6 MuJoCo model exists (`Source-Robotics/robot_descriptions` v2.19.1, CC BY 4.0) with the MSG
