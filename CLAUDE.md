@@ -27,7 +27,7 @@ When in doubt about a source, re-implement from the idea and say where the idea 
 
 ## Layout
 
-`scripts/` is planned and does not exist yet. `perception/` holds camera geometry only so far. Everything else exists.
+`scripts/` is planned and does not exist yet. `perception/` holds camera geometry and the arm overlay so far. Everything else exists.
 
 ```
 assets/parol6/        vendored MJCF and meshes (unmodified), LICENSE, ATTRIBUTION
@@ -41,7 +41,8 @@ src/vaucanson/
   eval/               episode runner, metrics, seed banks, failure labels, policy test vectors
   calib/              fits from logged data (touch points). Reads logs only; never talks to the arm
   scene/              phone scan to scene converter, asset library converter
-  perception/         camera geometry (pinhole, OpenCV conversions); pose estimation from cameras to follow
+  perception/         camera geometry (pinhole, OpenCV conversions), sim-arm overlay on camera images;
+                      pose estimation from cameras to follow
   policy/             Policy interface, scripted baseline, VLA wrappers, dataset recorder
 hardware/             code that talks to the real arm. Written here, never run or imported by anything else.
                       All of it is unexecuted; see hardware/README.md
@@ -145,6 +146,7 @@ PYTHONPATH=src .venv/bin/python -m vaucanson.eval.testvectors record --policy sc
 PYTHONPATH=src .venv/bin/python -m vaucanson.eval.testvectors verify --policy scripted runs/vectors/scripted.npz
 PYTHONPATH=src .venv/bin/python -m vaucanson.eval.run --policy scripted-blind --bank dev      # no perception
 PYTHONPATH=src .venv/bin/python -m vaucanson.sim.pieces --stl assets/tasks/pawn.stl           # regenerate the printable pawn
+MUJOCO_GL=egl PYTHONPATH=src .venv/bin/python -m vaucanson.perception.check_overlay       # arm overlay: IoU against known errors
 ```
 
 Eddie only, on the arm (never run these as the agent; hard rule 1):
