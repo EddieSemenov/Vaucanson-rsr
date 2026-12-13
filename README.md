@@ -134,7 +134,8 @@ PYTHONPATH=src .venv/bin/python -m vaucanson.eval.testvectors verify --policy sc
 PYTHONPATH=src .venv/bin/python -m vaucanson.sim.pieces --stl assets/tasks/pawn.stl
 
 # S2: turn a phone scan (in metres) into a scene and check it against the tape values.
-# The scene goes to runs/scenes/desk_scan (git-ignored). Add --exclude-radius 0.25 if the arm is in the scan
+# The scene goes to runs/scenes/desk_scan (git-ignored). Add --exclude-radius 0.25 if the arm is in the scan,
+# and --clear-desk to remove everything standing on the desk top
 PYTHONPATH=src .venv/bin/python -m vaucanson.scene.scan2sim <mesh> --name desk_scan --check
 
 # Arm overlay: how small a joint or camera error shows up as lost overlap; writes runs/overlay/*.png

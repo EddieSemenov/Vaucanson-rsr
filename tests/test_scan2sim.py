@@ -54,13 +54,18 @@ def synthetic_room(seed=0, y_up=True, scale=1.0):
         offset += len(pv)
     v, f = np.vstack(verts), np.vstack(faces)
     v = v + np.random.default_rng(seed).normal(0, 0.001, v.shape)
+    return place_like_the_room(v, y_up) * scale, f
+
+
+def place_like_the_room(v, y_up=True):
+    """Room-frame points turned 37 degrees, moved, tilted and (optionally) made y-up, as synthetic_room does."""
     yaw, tilt = math.radians(37), math.radians(0.4)
     Rz = np.array([[math.cos(yaw), -math.sin(yaw), 0], [math.sin(yaw), math.cos(yaw), 0], [0, 0, 1]])
     Rx = np.array([[1, 0, 0], [0, math.cos(tilt), -math.sin(tilt)], [0, math.sin(tilt), math.cos(tilt)]])
     v = v @ Rz.T @ Rx.T + [2.0, 1.0, 0.3]
     if y_up:
         v = np.column_stack([v[:, 0], v[:, 2], -v[:, 1]])
-    return v * scale, f
+    return v
 
 
 @pytest.fixture(scope="module")
@@ -96,7 +101,9 @@ def test_scene_has_the_desk_the_wall_and_only_nearby_clutter(converted):
     assert on_near.sum() >= 8  # the near box is there, where it should be in the room frame
     assert not np.any(np.all(np.abs(verts - FAR_BOX) < 0.08, axis=1))  # the far one was dropped
     visual = next(g for g in sc.geoms if g.name == "scan_visual")
-    assert not visual.collide and all(not g.visible for g in sc.geoms if g is not visual)
+    fill = next(g for g in sc.geoms if g.name == "desk_fill")
+    assert not visual.collide and not fill.collide and fill.pos[2] + fill.size[2] < 0  # under the desk plane
+    assert all(not g.visible for g in sc.geoms if g not in (visual, fill))
 
 
 def test_scene_compiles_next_to_the_arm(converted):
@@ -196,3 +203,25 @@ def test_a_scene_name_falls_back_to_the_git_ignored_folder(tmp_path, monkeypatch
     assert scene.scene_dir("desk_scan") == tmp_path / "local" / "desk_scan"
     assert scene.scene_dir("desk_v0") == tmp_path / "tracked" / "desk_v0"
     assert scene.scene_dir("nothing") == tmp_path / "tracked" / "nothing"
+
+
+def test_clear_desk_leaves_a_clean_worktop_and_what_stands_beside_it(tmp_path):
+    v, f = synthetic_room()
+    lamp = trimesh.creation.box(extents=[0.1, 0.1, 0.3]).subdivide().subdivide()  # on the cabinet, beside the desk
+    beside = np.array([-0.2, 0.2, 0.15])
+    v = np.vstack([v, place_like_the_room(np.asarray(lamp.vertices) + beside)])
+    f = np.vstack([f, np.asarray(lamp.faces) + len(v) - len(lamp.vertices)])
+    trimesh.Trimesh(v, f, process=False).export(str(tmp_path / "room.ply"))
+    out = tmp_path / "scene"
+    fit = scan2sim.convert(tmp_path / "room.ply", out, room=ROOM, clear_desk=True, log=lambda *_: None)
+    assert scan2sim.compare_with_tape(fit, ROOM) == []
+    sc = scene.load_scene(out)
+    hulls = np.vstack([np.asarray(trimesh.load(g.file, process=False).vertices)
+                       for g in sc.geoms if g.name.startswith("hull_")])
+    seen = np.asarray(trimesh.load(str(out / "visual.stl"), process=False).vertices)
+    for points in (hulls, seen[seen[:, 2] > 0.03]):
+        assert not np.any(np.all(np.abs(points - NEAR_BOX) < 0.07, axis=1))  # both boxes on the desk are gone
+        assert not np.any(np.all(np.abs(points - FAR_BOX) < 0.07, axis=1))
+        assert np.any(np.all(np.abs(points - beside) < [0.08, 0.08, 0.18], axis=1))  # the lamp beside it stays
+    assert np.any(seen[:, 2] > 0.5) and np.any(np.abs(seen[:, 1] - 0.5) < 0.02)  # so does the wall behind
+    assert json.loads((out / "scene.json").read_text())["options"]["clear_desk"] is True

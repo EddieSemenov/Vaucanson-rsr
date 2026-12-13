@@ -22,6 +22,11 @@ The tape values in configs/room.json are used to recognise the desk (its rough h
 arm base; the fitted values are then reported against them. --check applies the S2 pass criteria and the S1
 checks to the result.
 
+--clear-desk leaves a clean worktop: everything standing on the desk top is dropped from collision and cut out
+of the visual mesh. Things beside the desk and on the wall stay. The desk is scanned with its clutter on, so
+the surface under each object was never seen; a flat box in the desk's median colour sits just under the
+scanned top and shows through those gaps (and through the gap under a scanned arm).
+
 Scan without the arm on the desk, or pass --exclude-radius: an arm in the scan would be turned into obstacles.
 With --exclude-radius the scanned arm is left out of the visual mesh too (everything above the desk surface
 inside that radius), so the sim arm does not stand in a copy of itself.
@@ -52,6 +57,8 @@ DESK_HEIGHT_WINDOW = 0.10  # m; how far from the tape height the desk surface is
 DESK_SIZE_WINDOW = 0.15  # m; |length error| + |depth error| allowed when recognising the desk top
 PLANE_TOL = 0.005  # m; RANSAC inlier distance for the desk plane
 SURFACE_BAND = 0.012  # m; samples this close to the desk plane belong to the desk top
+FILL_DROP = 0.003  # m; the fill box's top sits this far under the desk plane, behind the scanned surface
+GREY = [0.7, 0.7, 0.7, 1.0]
 CELL = 0.02  # m; occupancy grid used to separate surfaces at desk height
 WALL_TOL = 0.015
 WALL_MIN_AREA = 0.5  # m^2 of scanned surface for a vertical plane to become a box
@@ -323,6 +330,24 @@ def load_scan(path: str | Path):
     return np.vstack(vs), np.vstack(fs), np.vstack(uvs), np.concatenate(parts), pictures
 
 
+def desk_colour(pictures: list, uv: np.ndarray, f: np.ndarray, part: np.ndarray, faces: np.ndarray) -> list[float]:
+    """Median colour (rgba, 0..1) of the scan's pictures at the middle of the given faces."""
+    samples = []
+    for k, picture in enumerate(pictures):
+        mid = uv[f[faces & (part == k)]].mean(axis=1)
+        if not len(mid):
+            continue
+        h, w = picture.shape[:2]
+        mid = mid - np.floor(mid)  # texture coordinates repeat
+        col = np.clip(np.round(mid[:, 0] * (w - 1)).astype(np.int64), 0, w - 1)
+        row = np.clip(np.round((1 - mid[:, 1]) * (h - 1)).astype(np.int64), 0, h - 1)  # v runs up, rows run down
+        samples.append(picture[row, col])
+    if not samples:
+        return list(GREY)
+    b, g, r = np.median(np.vstack(samples), axis=0) / 255.0
+    return [float(r), float(g), float(b), 1.0]
+
+
 def write_obj(path: Path, v: np.ndarray, uv: np.ndarray, f: np.ndarray) -> None:
     """A triangle mesh with one texture coordinate per vertex."""
     idx = f + 1
@@ -372,8 +397,8 @@ def find_up(pts: np.ndarray, nrm: np.ndarray, desk_height: float, up: str = "aut
 
 
 def convert(mesh_path: str | Path, out_dir: str | Path, *, room: dict | None = None, up: str = "auto",
-            clutter_radius: float = CLUTTER_RADIUS, exclude_radius: float = 0.0, seed: int = 0,
-            log=print) -> Fit:
+            clutter_radius: float = CLUTTER_RADIUS, exclude_radius: float = 0.0, clear_desk: bool = False,
+            seed: int = 0, log=print) -> Fit:
     import coacd
     import trimesh
 
@@ -509,8 +534,16 @@ def convert(mesh_path: str | Path, out_dir: str | Path, *, room: dict | None = N
     on_desk = ((np.abs(cen[:, 2]) < SURFACE_BAND) & (fn[:, 2] > UP_COS) & (cen[:, 0] > -0.01)
                & (cen[:, 0] < length + 0.01) & (cen[:, 1] > -0.01) & (cen[:, 1] < width + 0.01))
     keep &= ~on_desk
+    off_walls = np.ones(len(cen), dtype=bool)
     for m, d in walls:
-        keep &= np.abs(cen[:, :2] @ m - d) > 2 * WALL_TOL
+        off_walls &= np.abs(cen[:, :2] @ m - d) > 2 * WALL_TOL
+    keep &= off_walls
+    # what stands on the desk: over its top, above its surface, and not part of a wall behind it
+    standing = ((cen[:, 0] > 0) & (cen[:, 0] < length) & (cen[:, 1] > 0) & (cen[:, 1] < width)
+                & (cen[:, 2] > SURFACE_BAND) & (cen[:, 2] < CLUTTER_ABOVE) & off_walls)
+    if clear_desk:  # for collision, also what lies in the surface band: the fitted desk top stands in for it
+        keep &= ~((cen[:, 0] > 0) & (cen[:, 0] < length) & (cen[:, 1] > 0) & (cen[:, 1] < width)
+                  & (cen[:, 2] > -SURFACE_BAND) & off_walls)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     for old in list(out_dir.glob("hull_*.stl")) + list(out_dir.glob("visual*.*")):
@@ -536,13 +569,18 @@ def convert(mesh_path: str | Path, out_dir: str | Path, *, room: dict | None = N
 
     # 6. visual copy; collision geoms stay hidden behind it. The scanned arm is cut out of it as well
     near = np.linalg.norm(cen[:, :2] - [length / 2, width / 2], axis=1) < VISUAL_RADIUS
-    scanned_arm = (dist < exclude_radius) & (cen[:, 2] > SURFACE_BAND) & (cen[:, 2] < CLUTTER_ABOVE)
-    for m, d in walls:
-        scanned_arm &= np.abs(cen[:, :2] @ m - d) > 2 * WALL_TOL
+    scanned_arm = (dist < exclude_radius) & (cen[:, 2] > SURFACE_BAND) & (cen[:, 2] < CLUTTER_ABOVE) & off_walls
     shown = near & ~scanned_arm
+    if clear_desk:
+        shown &= ~standing
     for g in geoms:
         g["visible"] = False
-    n_collision, n_visual = len(geoms), 0
+    fill = desk_colour(pictures, uv, f, part, on_desk) if pictures else list(GREY)
+    geoms.append({"name": "desk_fill", "type": "box", "collide": False, "rgba": fill,
+                  "size": [length / 2, width / 2, tape["top_thickness"] / 2],
+                  "pos": [length / 2, width / 2, -FILL_DROP - tape["top_thickness"] / 2],
+                  "source": "flat desk top in the scan's median desk colour, shown where the scan has gaps"})
+    n_collision, n_visual = len(geoms) - 1, 0
     if pictures:  # whole mesh, one geom per picture: merging vertices would break the texture coordinates
         import cv2
 
@@ -565,7 +603,7 @@ def convert(mesh_path: str | Path, out_dir: str | Path, *, room: dict | None = N
         vv, vf = cluster_decimate(v[used], inv.reshape(-1, 3), VISUAL_MAX_FACES)
         trimesh.Trimesh(vv, vf, process=False).export(str(out_dir / "visual.stl"))
         geoms.append({"name": "scan_visual", "type": "mesh", "file": "visual.stl", "collide": False,
-                      "rgba": [0.7, 0.7, 0.7, 1.0], "source": "decimated scan, for rendering only"})
+                      "rgba": list(GREY), "source": "decimated scan, for rendering only"})
         n_visual = len(vf)
 
     fit = Fit(desk_width=length, desk_depth=width, desk_height=height, wall_yaw_deg=wall_yaw, wall_gap=wall_gap,
@@ -575,6 +613,7 @@ def convert(mesh_path: str | Path, out_dir: str | Path, *, room: dict | None = N
         "_comment": "Written by vaucanson.scene.scan2sim from a phone scan. Room frame of configs/room.json. "
                     "Do not edit by hand; re-run the converter.",
         "source": "scan", "scan_file": Path(mesh_path).name, "fit": fit.__dict__,
+        "options": {"clutter_radius": clutter_radius, "exclude_radius": exclude_radius, "clear_desk": clear_desk},
         "floor_z": floor_z, "geoms": geoms}, indent=2) + "\n")
     return fit
 
@@ -607,6 +646,8 @@ def main() -> int:
     ap.add_argument("--exclude-radius", type=float, default=0.0,
                     help="ignore scan geometry this close to the arm base, in collision and in the visual "
                          "mesh (use if the arm is in the scan)")
+    ap.add_argument("--clear-desk", action="store_true",
+                    help="drop everything standing on the desk top from collision and from the visual mesh")
     ap.add_argument("--check", action="store_true", help="apply the S2 pass criteria and the S1 checks")
     ap.add_argument("--no-baseline", action="store_true", help="with --check: skip the eval runs")
     args = ap.parse_args()
@@ -615,7 +656,7 @@ def main() -> int:
     out_dir = LOCAL_SCENES / args.name
     try:
         fit = convert(args.mesh, out_dir, room=room, up=args.up, clutter_radius=args.clutter_radius,
-                      exclude_radius=args.exclude_radius)
+                      exclude_radius=args.exclude_radius, clear_desk=args.clear_desk)
     except ScanError as e:
         print(f"FAIL  {e}")
         return 1
